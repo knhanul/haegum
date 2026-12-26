@@ -1,0 +1,16 @@
+{
+  "title": "중급 교재 1~10강",
+  "note": "쪽은 PDF 뷰어 기준 1부터. 11~30강은 실제 교재와 대조하기 전이라 넣지 않았다.",
+  "mappings": [
+    { "lesson_no": 1, "start_page": 3, "end_page": 4, "score_page": 4, "song_title": "Moon River" },
+    { "lesson_no": 2, "start_page": 5, "end_page": 6, "score_page": 6, "song_title": "Nella Fantasia" },
+    { "lesson_no": 3, "start_page": 7, "end_page": 8, "score_page": 8, "song_title": "반달" },
+    { "lesson_no": 4, "start_page": 9, "end_page": 11, "score_page": 10, "song_title": "개똥벌레" },
+    { "lesson_no": 5, "start_page": 12, "end_page": 13, "score_page": 13, "song_title": "여자의 마음" },
+    { "lesson_no": 6, "start_page": 14, "end_page": 15, "score_page": 15, "song_title": "꼭두각시" },
+    { "lesson_no": 7, "start_page": 16, "end_page": 17, "score_page": 17, "song_title": "My Heart Will Go On" },
+    { "lesson_no": 8, "start_page": 18, "end_page": 19, "score_page": 19, "song_title": "O Sole Mio" },
+    { "lesson_no": 9, "start_page": 20, "end_page": 21, "score_page": 21, "song_title": "10월의 어느 멋진 날에" },
+    { "lesson_no": 10, "start_page": 22, "end_page": 24, "score_page": 24, "song_title": "Over the Rainbow" }
+  ]
+}
