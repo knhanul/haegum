@@ -16,14 +16,14 @@
 - 누니 ID 에는 다른 서비스로 로그아웃을 알리는 기능이 없습니다. 그래서 www 회원 로그인과 같이 앱 세션을 14일 동안 따로 유지합니다. 누니 ID 가 잠시 멈춰도 이미 로그인한 화면은 계속 쓸 수 있고, 새 로그인만 막힙니다.
 - 로그아웃하면 앱 세션을 지우고 누니 ID 의 로그아웃 주소로 이동합니다.
 
-## 등록할 항목(아직 등록하지 않음)
+## 등록할 항목
 
 | 항목 | 값 |
 |---|---|
 | client_id | `nuni-music-web` |
 | 브랜드 / 종류 | `nuni` / web, 자사 앱(first party) |
-| 로그인 뒤 돌아올 주소 | `https://music.nuni.co.kr/auth/nuni/callback` |
-| 로그아웃 뒤 돌아올 주소 | `https://music.nuni.co.kr/` |
+| 로그인 뒤 돌아올 주소 | `https://haegum.nuni.co.kr/auth/nuni/callback` |
+| 로그아웃 뒤 돌아올 주소 | `https://haegum.nuni.co.kr/` |
 
 등록은 nuni-id 의 `scripts/admin.mjs create-client` 로 합니다. 도메인을 바꾸면 두 주소와 `PUBLIC_ORIGIN` 을 함께 바꿉니다. 발급된 비밀값과 소유자 회원 ID 는 서버의 `.env` 에만 적습니다.
 

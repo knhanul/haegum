@@ -26,7 +26,7 @@ CADDY=/경로/caddy SHOTS=/tmp/shots node e2e/run.cjs   # Caddy 비교와 화면
 | `cmd/nuni-music` | 서버와 백업·복원 명령 |
 | `internal` | 설정, 인증, DB 와 마이그레이션, 원본 전송, 스캔, API |
 | `web` | 화면 |
-| `data` | 중급 교재 1~20강 쪽 매핑 |
+| `data` | 중급 교재 1~30강 쪽 매핑 |
 | `deploy` | Docker, Caddy, systemd, SMB 예시와 배포·백업 스크립트 |
 | `e2e` | 브라우저 시험 |
 

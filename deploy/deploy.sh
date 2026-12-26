@@ -7,7 +7,13 @@ cd /srv/haegum
 [ "$(git -C app rev-parse HEAD)" = "$(git -C app rev-parse "$REV^{commit}")" ] || { echo "app 폴더가 $REV 이 아닙니다"; exit 1; }
 cp app/deploy/docker-compose.yml docker-compose.yml
 export APP_REV="$REV"
-docker compose build
+# 빌드가 기존 서비스를 밀어내지 않도록 메모리와 CPU 를 제한한 임시 빌더를 쓰고 지운다
+trap 'docker buildx rm -f haegum-build >/dev/null 2>&1 || true' EXIT
+docker buildx rm -f haegum-build >/dev/null 2>&1 || true
+docker buildx create --name haegum-build --driver docker-container \
+  --driver-opt memory=2g --driver-opt cpu-period=100000 --driver-opt cpu-quota=150000 >/dev/null
+docker buildx build --builder haegum-build --load -f app/deploy/Dockerfile -t "haegum:$REV" app
+docker buildx rm -f haegum-build >/dev/null
 # 새 이미지로 설정과 NAS 연결을 먼저 검사한다. 여기서 실패하면 지금 서비스는 그대로다
 docker compose run --rm --no-deps haegum check-config
 if [ -f CURRENT ]; then

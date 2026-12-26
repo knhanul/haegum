@@ -1,6 +1,6 @@
 # 배포와 운영
 
-아래는 절차이며 아직 실행하지 않았습니다. 주소, 공유, 계정 이름은 `<…>` 로 적었습니다. 실제 값은 서버에서만 채웁니다.
+운영 주소는 `https://haegum.nuni.co.kr` 입니다. 주소, 공유, 계정 이름은 `<…>` 로 적었습니다. 실제 값은 서버에서만 채웁니다.
 
 ## 구성
 
@@ -29,9 +29,9 @@
    findmnt -no SOURCE,FSTYPE,OPTIONS /srv/haegum/nas/lectures   # cifs 와 ro 확인
    touch /srv/haegum/nas/lectures/x                              # 실패해야 정상
    ```
-4. **누니 ID 에 앱을 등록합니다.** [등록 항목](nuni-id.md#등록할-항목아직-등록하지-않음)
+4. **누니 ID 에 앱을 등록합니다.** [등록 항목](nuni-id.md#등록할-항목)
 5. **설정을 채웁니다.** `deploy/.env.example` 을 `/srv/haegum/.env` 로 복사하고 `chmod 600` 합니다. `MEDIA_EXPECT_SOURCE` 는 3번에서 본 SOURCE 와 같아야 합니다.
-6. **앱을 띄웁니다.** `sudo /srv/haegum/app/deploy/deploy.sh <커밋>`. 새 이미지로 설정과 NAS 를 먼저 검사하고, 통과해야 컨테이너를 바꿉니다.
+6. **앱을 띄웁니다.** `sudo /srv/haegum/app/deploy/deploy.sh <커밋>`. 메모리 2GB, CPU 1.5개로 제한한 임시 빌더로 이미지를 만든 뒤 설정과 NAS 를 먼저 검사하고, 통과해야 컨테이너를 바꿉니다.
 7. **Caddy 에 붙입니다.** DNS 를 먼저 넣고, Caddyfile 을 복사해 둔 뒤 `deploy/caddy/haegum.caddy` 블록을 추가합니다.
    ```bash
    docker exec caddy caddy validate --config /etc/caddy/Caddyfile
@@ -64,6 +64,7 @@
 ## 백업과 복원
 
 - 매일 04:20 에 `/srv/haegum/backups/daily` 에 온라인 백업을 만들고 무결성을 확인합니다. 일 7개, 주 4개, 월 3개를 남깁니다.
+- `BACKUP_COPY_DIR` 은 `systemctl edit haegum-backup.service` 로 더합니다. 저장소의 파일은 고치지 않습니다.
 - `BACKUP_COPY_DIR` 을 정하기 전에는 같은 서버 안에만 백업이 있습니다. 서버 디스크가 고장 나면 기록을 잃으므로 **외부 백업 미완료** 상태입니다. 강의 영상 마운트에는 쓰지 않습니다.
 - 매월 1일에 최신 백업을 임시 폴더에 복원하고 강의, 연결, 메모, 진도 개수를 출력합니다. `journalctl -u haegum-drill` 에서 봅니다.
 

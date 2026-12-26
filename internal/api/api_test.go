@@ -836,7 +836,7 @@ func TestNotes(t *testing.T) {
 
 func TestDocumentMappings(t *testing.T) {
 	e := setup(t)
-	for n := 1; n <= 22; n++ {
+	for n := 1; n <= 31; n++ {
 		e.write(fmt.Sprintf("중급/중급%d강.mp4", n), []byte(fmt.Sprint(n)))
 	}
 	e.write("중급/중급교재.pdf", []byte("%PDF-1.4 fake"))
@@ -860,7 +860,7 @@ func TestDocumentMappings(t *testing.T) {
 	}
 	in := map[string]any{"course_id": lessons[0].CourseID, "document_id": doc, "format": "json", "content": string(raw)}
 	e.json("POST", "/admin/document-mappings/import", in, 200, &res)
-	if res.Applied || len(res.Rows) != 20 || res.Rows[0].State != "new" {
+	if res.Applied || len(res.Rows) != 30 || res.Rows[0].State != "new" {
 		t.Fatalf("미리보기 = %+v", res)
 	}
 	in["apply"] = true
@@ -894,11 +894,19 @@ func TestDocumentMappings(t *testing.T) {
 	if d := get(19); len(d) != 1 || d[0].Start != 46 || d[0].End != 47 || *d[0].Score != 46 {
 		t.Errorf("20강 = %+v", d)
 	}
-	if d := get(20); len(d) != 0 {
-		t.Errorf("21강은 미연결이어야 함: %+v", d)
+	// 21~23강은 한 곡의 악보를 함께 쓴다
+	for i := 20; i < 23; i++ {
+		if d := get(i); len(d) != 1 || d[0].Start != 48 || d[0].End != 49 {
+			t.Errorf("%d강 = %+v", i+1, d)
+		}
 	}
-	// 두 강의가 같은 쪽을 함께 쓴다
-	for _, i := range []int{20, 21} {
+	if d := get(29); len(d) != 1 || d[0].Start != 56 || d[0].End != 59 {
+		t.Errorf("30강 = %+v", d)
+	}
+	if d := get(30); len(d) != 0 {
+		t.Errorf("31강은 미연결이어야 함: %+v", d)
+	}
+	for _, i := range []int{29, 30} {
 		e.json("PUT", "/admin/lessons/"+lessons[i].ID+"/documents", map[string]any{"documents": []any{map[string]any{"document_id": doc, "start_page": 40, "end_page": 41}}}, 200, nil)
 	}
 	// 마지막 쪽은 강의마다 따로 기억하고, 편집해도 유지된다
@@ -913,9 +921,9 @@ func TestDocumentMappings(t *testing.T) {
 	e.json("PUT", "/admin/lessons/"+lessons[0].ID+"/documents", map[string]any{"documents": []any{map[string]any{"document_id": doc, "start_page": 60, "end_page": 63}}}, 400, nil)
 
 	// 한 줄이라도 틀리면 아무것도 반영하지 않는다
-	in["format"], in["content"] = "csv", "lesson_no,start_page,end_page,score_page,song_title\n22,50,51,51,아리랑\n99,1,2,,없는 강의\n"
+	in["format"], in["content"] = "csv", "lesson_no,start_page,end_page,score_page,song_title\n31,50,51,51,아리랑\n99,1,2,,없는 강의\n"
 	e.json("POST", "/admin/document-mappings/import", in, 200, &res)
-	if res.Applied || res.Rows[1].State != "error" || len(get(21)) != 1 {
+	if res.Applied || res.Rows[1].State != "error" || len(get(30)) != 1 {
 		t.Errorf("오류 있는 CSV = %+v", res)
 	}
 }

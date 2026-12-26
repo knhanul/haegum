@@ -117,7 +117,7 @@ async function step(name, fn) {
   });
 
   await step("교재 쪽 매핑 미리보기와 반영", async () => {
-    // 표에는 1~20강이 있으므로 등록한 두 강의만 담은 CSV 로 확인한다
+    // 표에는 1~30강이 있으므로 등록한 두 강의만 담은 CSV 로 확인한다
     await pc.getByLabel("연결할 과정").selectOption({ label: "중급" });
     await pc.getByLabel("연결할 PDF").selectOption({ index: 1 });
     await pc.locator("input[type=file]").setInputFiles({ name: "쪽.csv", mimeType: "text/csv", buffer: Buffer.from("lesson_no,song_title,start_page,end_page,score_page\n1,첫 곡,3,4,4\n2,둘째 곡,5,6,6\n") });
@@ -291,7 +291,7 @@ async function step(name, fn) {
   // CADDY=실행 파일 경로 를 주면 배포 예시 블록을 그대로 써서 앱 직접 응답과 비교한다
   if (process.env.CADDY) await step("Caddy 를 거친 응답이 앱 직접 응답과 같음", async () => {
     const log = path.join(tmp, "caddy.log");
-    const block = fs.readFileSync(path.join(root, "deploy/caddy/haegum.caddy"), "utf8").replace("music.nuni.co.kr {", "http://localhost:3190 {").replace("haegum:3180", "127.0.0.1:3180").replace("log {", `log {\n\t\toutput file ${log}`);
+    const block = fs.readFileSync(path.join(root, "deploy/caddy/haegum.caddy"), "utf8").replace("haegum.nuni.co.kr {", "http://localhost:3190 {").replace("haegum:3180", "127.0.0.1:3180").replace("log {", `log {\n\t\toutput file ${log}`);
     fs.writeFileSync(path.join(tmp, "Caddyfile"), `{\n\tadmin off\n}\n${block}`);
     const proxy = start(process.env.CADDY, ["run", "--config", path.join(tmp, "Caddyfile"), "--adapter", "caddyfile"]);
     const via = "http://localhost:3190";
