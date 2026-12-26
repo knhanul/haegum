@@ -2,6 +2,7 @@
 
 | 지시서 | 구현 | 이유 |
 |---|---|---|
+| 소유자 한 명만 허용 | 소유자와 누니 ID 전체 관리자(`platform_admin`) 허용 | 2026-12-26 사용자 요청 |
 | 127.0.0.1 과 systemd | Docker 컨테이너가 기본, systemd 는 예시로 제공 | 기존 서비스와 Caddy 가 모두 컨테이너라 Caddy 가 호스트의 127.0.0.1 에 닿지 못합니다. 포트를 밖으로 열지 않는 점은 같습니다 |
 | `/opt`, `/etc`, `/var/lib` 경로 | `/srv/haegum` | 서버의 다른 서비스와 같은 배치입니다 |
 | `/auth/login`, `/auth/callback` | `/auth/nuni/login`, `/auth/nuni/callback` | www 의 경로 관례를 따랐습니다 |

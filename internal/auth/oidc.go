@@ -1,4 +1,4 @@
-// Package auth 는 누니 ID 로그인과 소유자 검사를 맡는다.
+// Package auth 는 누니 ID 로그인과 접근 검사(소유자와 관리자)를 맡는다.
 // 누니 ID 연동 지침(nuni-id docs/INTEGRATION_GUIDE.md)과 누니 포탈(www src/auth)의 방식을 따른다:
 // Authorization Code + PKCE(S256) + state + nonce, 식별자는 sub 하나.
 package auth
@@ -25,6 +25,7 @@ var (
 
 type identity struct {
 	Subject, Nickname, IDToken string
+	Admin                      bool
 }
 
 type client struct {
@@ -97,6 +98,7 @@ func (c *client) exchange(ctx context.Context, code string, f flow) (*identity, 
 	var claims struct {
 		Brand    string `json:"brand_id"`
 		Nickname string `json:"nickname"`
+		Admin    bool   `json:"platform_admin"` // 누니 ID 전체 관리자. 브랜드 관리자(brand_role)는 해당하지 않는다
 	}
 	fail := func(why string) (*identity, error) { return nil, errors.Join(errRejected, errors.New(why)) }
 	switch {
@@ -113,7 +115,7 @@ func (c *client) exchange(ctx context.Context, code string, f flow) (*identity, 
 	case id.AccessTokenHash != "" && id.VerifyAccessToken(tok.AccessToken) != nil:
 		return fail("at_hash mismatch")
 	}
-	return &identity{Subject: id.Subject, Nickname: claims.Nickname, IDToken: raw}, nil
+	return &identity{Subject: id.Subject, Nickname: claims.Nickname, IDToken: raw, Admin: claims.Admin}, nil
 }
 
 func (c *client) revoke(ctx context.Context, token string) {

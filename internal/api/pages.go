@@ -34,7 +34,7 @@ var loginMessages = map[string]string{
 	"cancelled":   "로그인이 취소되었거나 사용할 수 없는 누니 계정입니다.",
 	"failed":      "누니 ID 로그인 결과를 확인하지 못했습니다. 다시 시도해 주세요.",
 	"unavailable": "누니 ID 가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.",
-	"not_owner":   "이 계정으로는 사용할 수 없습니다. 본인 전용 서비스입니다.",
+	"not_owner":   "이 계정으로는 사용할 수 없습니다. 소유자와 누니 ID 관리자만 쓸 수 있습니다.",
 	"server":      "로그인 정보를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.",
 }
 
@@ -95,7 +95,7 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 }
 
-// app 은 로그인한 소유자에게만 앱 화면을 준다. 화면 주소는 모두 같은 HTML 이다.
+// app 은 로그인한 소유자와 관리자에게만 앱 화면을 준다. 화면 주소는 모두 같은 HTML 이다.
 func (s *Server) app(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

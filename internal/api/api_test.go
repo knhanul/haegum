@@ -276,6 +276,48 @@ func TestLoginFlowAndOwnerOnly(t *testing.T) {
 	}
 }
 
+func TestAdminLogin(t *testing.T) {
+	e := setup(t)
+	e.write("중급/중급1강.mp4", []byte("0123456789"))
+	e.login()
+	e.apply(e.scan())
+	id := e.lessons()[0].ID
+	save := func(ms int) {
+		e.json("PUT", "/lessons/"+id+"/progress", map[string]any{"request_id": uuid.NewString(), "base_version": 0, "position_ms": ms}, 200, nil)
+	}
+	position := func() int64 { return e.lessons()[0].Progress.PositionMS }
+	save(1000)
+	owner, csrf := e.client, e.csrf
+
+	// 소유자가 아닌 관리자: 들어올 수 있고, 진도는 소유자와 섞이지 않는다
+	e.newBrowser()
+	e.idp.Subject = nunitest.Admin
+	if got := e.login(); got != "/" {
+		t.Fatalf("admin login ended at %s", got)
+	}
+	if got := position(); got != 0 {
+		t.Errorf("관리자에게 소유자의 위치가 보임: %d", got)
+	}
+	save(2000)
+	e.client, e.csrf = owner, csrf
+	if got := position(); got != 1000 {
+		t.Errorf("소유자의 위치가 바뀜: %d", got)
+	}
+
+	// 브랜드 관리자, 참이 아닌 값은 막힌다
+	for name, claims := range map[string]map[string]any{
+		"brand_admin": {"platform_admin": false, "brand_role": "brand_admin"},
+		"없음":          {"platform_admin": nil},
+		"문자열":         {"platform_admin": "true"},
+	} {
+		e.newBrowser()
+		e.idp.Tamper = claims
+		if got := e.login(); got == "/" {
+			t.Errorf("%s 로 로그인됨", name)
+		}
+	}
+}
+
 func TestOwnerChangeInvalidatesSession(t *testing.T) {
 	e := setup(t)
 	e.login()

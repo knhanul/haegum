@@ -93,7 +93,7 @@ async function step(name, fn) {
     assert.equal((await call(pc, "/api/v1/courses")).status, 401);
   });
 
-  await step("소유자가 아닌 회원은 자료를 볼 수 없음", async () => {
+  await step("소유자도 관리자도 아닌 회원은 자료를 볼 수 없음", async () => {
     const p = await open({ viewport: { width: 390, height: 844 } });
     await login(p, "#other");
     await p.waitForLoadState();

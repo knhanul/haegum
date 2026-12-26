@@ -61,7 +61,7 @@ func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st 
 	return logging(root)
 }
 
-// guard 는 무엇을 찾기 전에 먼저 로그인과 소유자를 확인한다. HEAD, Range, 조건부 요청도 같다.
+// guard 는 무엇을 찾기 전에 먼저 로그인과 접근 권한을 확인한다. HEAD, Range, 조건부 요청도 같다.
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, err := s.auth.Check(r)

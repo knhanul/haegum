@@ -1,4 +1,4 @@
-// nuni-music: 본인 전용 해금 강의 학습 서버와 운영 명령.
+// nuni-music: 개인용 해금 강의 학습 서버와 운영 명령.
 package main
 
 import (

@@ -125,7 +125,7 @@ type flow struct {
 	Exp                          int64
 }
 
-// denied 는 "소유자가 아닌 누니 계정으로 확인됨" 표시다. 권한을 줄이는 데만 쓰인다.
+// denied 는 "소유자도 관리자도 아닌 누니 계정으로 확인됨" 표시다. 권한을 줄이는 데만 쓰인다.
 type denied struct{ Exp int64 }
 
 // SafeNext 는 로그인 뒤 돌아갈 곳으로 같은 사이트의 경로만 허용한다.
@@ -158,11 +158,17 @@ func From(ctx context.Context) *Session {
 var (
 	ErrSetup = errors.New("setup required")
 	ErrLogin = errors.New("login required")
-	ErrOwner = errors.New("not the owner")
+	ErrOwner = errors.New("not the owner or an admin")
 	ErrCSRF  = errors.New("csrf check failed")
 )
 
-// Check 는 세션을 찾고 소유자인지 확인한다. 소유자 설정이 바뀌면 기존 세션도 바로 막힌다.
+// allowed 는 설정한 소유자이거나 누니 ID 가 서명한 토큰에서 관리자로 확인된 사람만 들인다.
+func (a *Auth) allowed(subject string, admin bool) bool {
+	return admin || subtle.ConstantTimeCompare([]byte(subject), []byte(a.cfg.OwnerID)) == 1
+}
+
+// Check 는 세션을 찾고 들어올 수 있는 사람인지 확인한다. 소유자 설정이 바뀌면 이전 소유자의 세션도 바로 막힌다.
+// 관리자 여부는 로그인할 때의 값이라, 누니 ID 에서 권한을 거두면 다음 로그인(최대 sessionTTL)부터 막힌다.
 func (a *Auth) Check(r *http.Request) (*Session, error) {
 	if len(a.missing) > 0 {
 		return nil, ErrSetup
@@ -172,7 +178,7 @@ func (a *Auth) Check(r *http.Request) (*Session, error) {
 		th := hash(token)
 		s, err := a.db.Session(r.Context(), th)
 		if err == nil {
-			if s.Issuer != a.cfg.Issuer || subtle.ConstantTimeCompare([]byte(s.Subject), []byte(a.cfg.OwnerID)) != 1 {
+			if s.Issuer != a.cfg.Issuer || !a.allowed(s.Subject, s.Admin) {
 				return nil, ErrOwner
 			}
 			return &Session{s, th}, nil
@@ -273,9 +279,9 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(id.Subject), []byte(a.cfg.OwnerID)) != 1 {
+	if !a.allowed(id.Subject, id.Admin) {
 		// 회원 ID 는 로그에 남기지 않는다. DB 에도 기록하지 않는다
-		slog.Warn("login denied: not the owner")
+		slog.Warn("login denied: not the owner or an admin")
 		if old := a.cookie(r, ""); old != "" {
 			a.db.RevokeSession(r.Context(), hash(old))
 			a.setCookie(w, "", "", 0)
@@ -285,7 +291,7 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, enc := random(), a.aead.Seal(nil, nil, []byte(id.IDToken), nil)
-	if err := a.db.Login(r.Context(), a.cfg.Issuer, id.Subject, id.Nickname, hash(token), hash(a.cookie(r, "")), random(), enc, sessionTTL.Milliseconds()); err != nil {
+	if err := a.db.Login(r.Context(), a.cfg.Issuer, id.Subject, id.Nickname, id.Admin, hash(token), hash(a.cookie(r, "")), random(), enc, sessionTTL.Milliseconds()); err != nil {
 		slog.Error("session create failed", "error", err)
 		a.toLogin(w, r, "server")
 		return

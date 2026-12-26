@@ -21,6 +21,7 @@ import (
 const (
 	Owner = "00000000-0000-7000-8000-000000000001"
 	Other = "00000000-0000-7000-8000-000000000002"
+	Admin = "00000000-0000-7000-8000-000000000003" // platform_admin
 )
 
 type grant struct{ sub, nonce, challenge, redirect string }
@@ -86,7 +87,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if sub == "" {
 			if sub = q.Get("as"); sub == "" {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				fmt.Fprintf(w, `<!doctype html><meta name="viewport" content="width=device-width"><title>시험용 누니 ID</title><h1>시험용 누니 ID</h1><p><a id="owner" href="?%s&as=%s">소유자</a></p><p><a id="other" href="?%s&as=%s">다른 회원</a></p>`, r.URL.RawQuery, Owner, r.URL.RawQuery, Other)
+				fmt.Fprintf(w, `<!doctype html><meta name="viewport" content="width=device-width"><title>시험용 누니 ID</title><h1>시험용 누니 ID</h1><p><a id="owner" href="?%s&as=%s">소유자</a></p><p><a id="other" href="?%s&as=%s">다른 회원</a></p><p><a id="admin" href="?%s&as=%s">관리자</a></p>`, r.URL.RawQuery, Owner, r.URL.RawQuery, Other, r.URL.RawQuery, Admin)
 				return
 			}
 		}
@@ -121,7 +122,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ah := sha256.Sum256([]byte(access))
 		now := time.Now().Unix()
 		claims := map[string]any{"iss": f.Issuer, "sub": g.sub, "aud": f.ClientID, "azp": f.ClientID, "iat": now, "exp": now + 900, "nonce": g.nonce,
-			"brand_id": "nuni", "brand_role": "customer", "platform_admin": false, "nickname": "연습생", "at_hash": b64(ah[:16])}
+			"brand_id": "nuni", "brand_role": "customer", "platform_admin": g.sub == Admin, "nickname": "연습생", "at_hash": b64(ah[:16])}
 		maps.Copy(claims, f.Tamper)
 		reply(200, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 900, "id_token": f.sign(claims), "refresh_token": "nuni_rt_x", "scope": "openid"})
 	case "/oauth/end_session":

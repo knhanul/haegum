@@ -24,7 +24,7 @@ func seeded(t *testing.T) (*DB, string, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	if err := d.Login(ctx, "https://id.example", "sub", "", "hash", "", "csrf", nil, 60_000); err != nil {
+	if err := d.Login(ctx, "https://id.example", "sub", "", false, "hash", "", "csrf", nil, 60_000); err != nil {
 		t.Fatal(err)
 	}
 	s, err := d.Session(ctx, "hash")
