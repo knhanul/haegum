@@ -928,6 +928,31 @@ func TestDocumentMappings(t *testing.T) {
 	}
 }
 
+func TestAdvancedMapping(t *testing.T) {
+	e := setup(t)
+	for n := 1; n <= 32; n++ {
+		e.write(fmt.Sprintf("고급/고급%d강_제목 1~3장단().mp4", n), []byte(fmt.Sprint(n)))
+	}
+	e.write("고급/고급악보.pdf", []byte("%PDF-1.4 fake"))
+	e.login()
+	e.apply(e.scan())
+	var docs []struct{ ID string }
+	e.json("GET", "/admin/storage/files?kind=document", nil, 200, &docs)
+	e.json("PUT", "/documents/"+docs[0].ID+"/page-count", map[string]any{"page_count": 76}, 204, nil)
+	raw, err := os.ReadFile("../../data/advanced-textbook-mapping.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Applied bool
+		Rows    []struct{ State, Error string }
+	}
+	e.json("POST", "/admin/document-mappings/import", map[string]any{"course_id": e.lessons()[0].CourseID, "document_id": docs[0].ID, "format": "json", "content": string(raw), "apply": true}, 200, &res)
+	if !res.Applied || len(res.Rows) != 32 {
+		t.Fatalf("고급 적용 = %+v", res)
+	}
+}
+
 func TestSettings(t *testing.T) {
 	e := setup(t)
 	e.login()

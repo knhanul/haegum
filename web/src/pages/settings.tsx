@@ -6,7 +6,8 @@ import type { AdminFile, Course, Lesson, LessonDocument, ScanItem, ScanRun, Stor
 import { Failed, Loading, Page } from "../components/ui";
 import { lessonLabel } from "../components/lesson-row";
 import { useSession } from "../app";
-import builtin from "../../../data/intermediate-textbook-mapping.json";
+import advanced from "../../../data/advanced-textbook-mapping.json";
+import intermediate from "../../../data/intermediate-textbook-mapping.json";
 
 export function SettingsPage() {
   const { me, settings, saveSettings, logout } = useSession();
@@ -364,8 +365,8 @@ function Mapping({ onApplied }: { onApplied: () => void }) {
       <div className="grid max-w-2xl gap-2 sm:grid-cols-2">
         <select className="field" aria-label="연결할 과정" value={course} onChange={(e) => { setCourse(e.target.value); setRows(null); }}><option value="">과정을 고르세요</option>{courses.data?.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
         <select className="field" aria-label="연결할 PDF" value={book} onChange={(e) => { setBook(e.target.value); setRows(null); }}><option value="">교재 PDF 를 고르세요</option>{books.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-        <button className="btn" aria-pressed={source?.name === builtin.title} onClick={() => pick({ name: builtin.title, format: "json", content: JSON.stringify(builtin) })}>{builtin.title} 표 쓰기</button>
-        <label className="btn">CSV·JSON 파일 고르기
+        {[intermediate, advanced].map((t) => <button key={t.title} className="btn" aria-pressed={source?.name === t.title} onClick={() => pick({ name: t.title, format: "json", content: JSON.stringify(t) })}>{t.title} 표 쓰기</button>)}
+        <label className="btn sm:col-span-2">CSV·JSON 파일 고르기
           <input type="file" accept=".csv,.json" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) pick({ name: f.name, format: f.name.toLowerCase().endsWith(".json") ? "json" : "csv", content: await f.text() }); }} />
         </label>
       </div>
