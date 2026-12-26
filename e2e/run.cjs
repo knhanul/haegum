@@ -117,7 +117,7 @@ async function step(name, fn) {
   });
 
   await step("교재 쪽 매핑 미리보기와 반영", async () => {
-    // 표에는 1~10강이 있으므로 등록한 두 강의만 담은 CSV 로 확인한다
+    // 표에는 1~20강이 있으므로 등록한 두 강의만 담은 CSV 로 확인한다
     await pc.getByLabel("연결할 과정").selectOption({ label: "중급" });
     await pc.getByLabel("연결할 PDF").selectOption({ index: 1 });
     await pc.locator("input[type=file]").setInputFiles({ name: "쪽.csv", mimeType: "text/csv", buffer: Buffer.from("lesson_no,song_title,start_page,end_page,score_page\n1,첫 곡,3,4,4\n2,둘째 곡,5,6,6\n") });

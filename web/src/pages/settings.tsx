@@ -360,7 +360,7 @@ function Mapping({ onApplied }: { onApplied: () => void }) {
   return (
     <section>
       <h2 className="mb-1 text-xl">교재 쪽 한꺼번에 연결하기</h2>
-      <p className="mb-3 text-muted">과정과 PDF 를 고른 뒤 쪽 번호 표를 가져옵니다. 11~30강은 교재와 대조한 뒤 위에서 직접 연결해 주세요.</p>
+      <p className="mb-3 text-muted">과정과 PDF 를 고른 뒤 쪽 번호 표를 가져옵니다. 21~30강은 교재에 교시 구분이 없어 영상과 맞춰 본 뒤 위에서 직접 연결해 주세요.</p>
       <div className="grid max-w-2xl gap-2 sm:grid-cols-2">
         <select className="field" aria-label="연결할 과정" value={course} onChange={(e) => { setCourse(e.target.value); setRows(null); }}><option value="">과정을 고르세요</option>{courses.data?.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
         <select className="field" aria-label="연결할 PDF" value={book} onChange={(e) => { setBook(e.target.value); setRows(null); }}><option value="">교재 PDF 를 고르세요</option>{books.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
