@@ -335,4 +335,35 @@ func (d *DB) ImportMapping(ctx context.Context, courseID, documentID string, row
 	return out, applied, err
 }
 
+// MappingTarget 은 쪽표를 연결할 과정과 교재, 그 교재가 이미 연결된 강의 번호다.
+type MappingTarget struct {
+	CourseID, DocumentID string
+	Linked               map[int]bool
+}
+
+// MappingTarget 은 이름이 정확히 같은 과정과 교재를 하나씩 찾는다.
+func (d *DB) MappingTarget(ctx context.Context, course, document string) (MappingTarget, error) {
+	t := MappingTarget{Linked: map[int]bool{}}
+	str := func(r *sql.Rows) (s string, err error) { return s, r.Scan(&s) }
+	courses, err := queryAll(ctx, d, str, `SELECT id FROM courses WHERE title = ?`, course)
+	if err != nil {
+		return t, err
+	}
+	docs, err := queryAll(ctx, d, str, `SELECT id FROM media_files WHERE kind = 'document' AND display_name = ? AND status <> 'missing'`, document)
+	if err != nil {
+		return t, err
+	}
+	if len(courses) != 1 || len(docs) != 1 {
+		return t, badInput("%s 과정 %d개, %s PDF %d개를 찾았습니다. 하나씩 있어야 합니다", course, len(courses), document, len(docs))
+	}
+	t.CourseID, t.DocumentID = courses[0], docs[0]
+	nos, err := queryAll(ctx, d, func(r *sql.Rows) (n int, err error) { return n, r.Scan(&n) },
+		`SELECT DISTINCT l.lesson_no FROM lesson_documents d JOIN lessons l ON l.id = d.lesson_id
+			WHERE l.course_id = ? AND d.document_id = ? AND l.lesson_no IS NOT NULL AND l.lesson_type = 'lecture' AND l.enabled = 1`, t.CourseID, t.DocumentID)
+	for _, n := range nos {
+		t.Linked[n] = true
+	}
+	return t, err
+}
+
 var errRollback = fmt.Errorf("rollback")

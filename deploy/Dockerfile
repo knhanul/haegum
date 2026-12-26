@@ -12,6 +12,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
+COPY data ./data
 COPY internal ./internal
 COPY web/embed.go ./web/
 COPY --from=web /src/web/dist ./web/dist

@@ -61,6 +61,21 @@
 
 오래된 앱은 새 구조의 DB 를 열지 않고 멈춥니다. 그때는 두 번째 방법을 씁니다.
 
+## 화면 없이 강의 등록하고 교재 연결하기
+
+설정 화면의 스캔 반영과 교재 쪽 연결을 서버에서 한 번에 합니다. 로그인과 상관없이 컨테이너 안에서만 실행됩니다.
+
+```bash
+cd /srv/haegum && export APP_REV="$(cat CURRENT)"
+docker compose exec -T haegum /nuni-music setup-library -performance "반달 5강"          # 사본에서 미리보기
+docker compose exec -T haegum /nuni-music backup -dir /backups/before-setup
+docker compose exec -T haegum /nuni-music setup-library -performance "반달 5강" -apply   # 실제 반영
+```
+
+- `-performance` 는 강의가 아니라 연주로 등록할 영상입니다. 적은 낱말이 모두 들어 있는 파일이 하나여야 합니다.
+- 새 파일만 등록합니다. 바뀌거나 없어진 파일, 중복과 이동 후보는 건너뛰고 이유를 알려 줍니다. 이 항목은 화면에서 정합니다.
+- 이미 등록한 강의와 이미 그 교재가 연결된 강의는 고치지 않으므로 다시 실행해도 됩니다.
+
 ## 백업과 복원
 
 - 매일 04:20 에 `/srv/haegum/backups/daily` 에 온라인 백업을 만들고 무결성을 확인합니다. 일 7개, 주 4개, 월 3개를 남깁니다.

@@ -70,6 +70,37 @@ func Open(ctx context.Context, dir string) (*DB, error) {
 	return d, nil
 }
 
+// Attach 는 실행 중인 서버가 쓰는 DB 를 관리 명령에서 함께 연다.
+// Open 과 달리 마이그레이션, 진행 중인 스캔 정리, 오래된 기록 삭제를 하지 않는다.
+func Attach(ctx context.Context, path string) (*DB, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	d, err := openFile(path)
+	if err != nil {
+		return nil, err
+	}
+	n := 0
+	err = d.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n)
+	if err == nil {
+		err = d.checkVersion(ctx)
+	}
+	if err == nil && n < len(Migrations()) {
+		err = errors.New("DB 구조가 이 버전보다 오래됐습니다. 새 버전의 서버를 먼저 실행하세요")
+	}
+	if err != nil {
+		d.Close()
+		return nil, err
+	}
+	return d, nil
+}
+
+// CopyTo 는 지금 DB 의 사본을 path 에 만든다.
+func (d *DB) CopyTo(ctx context.Context, path string) error {
+	_, err := d.ExecContext(ctx, `VACUUM INTO ?`, path)
+	return err
+}
+
 func openFile(path string) (*DB, error) {
 	q := url.Values{"_txlock": {"immediate"}, "_pragma": {
 		"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)", "foreign_keys(ON)", "cache_size(-4000)",
@@ -97,10 +128,8 @@ func (d *DB) migrate(ctx context.Context) error {
 	if _, err := d.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT`); err != nil {
 		return err
 	}
-	known := map[string]bool{}
 	for _, name := range Migrations() {
 		name := filepath.Base(name)
-		known[name] = true
 		body, err := migrationFS.ReadFile("migrations/" + name)
 		if err != nil {
 			return err
@@ -120,7 +149,15 @@ func (d *DB) migrate(ctx context.Context) error {
 			return err
 		}
 	}
-	// 더 새로운 버전이 만든 DB 를 옛 바이너리가 열어 망가뜨리지 않게 멈춘다
+	return d.checkVersion(ctx)
+}
+
+// checkVersion 은 더 새로운 버전이 만든 DB 를 옛 바이너리가 열어 망가뜨리지 않게 멈춘다.
+func (d *DB) checkVersion(ctx context.Context) error {
+	known := map[string]bool{}
+	for _, name := range Migrations() {
+		known[filepath.Base(name)] = true
+	}
 	applied, err := queryAll(ctx, d, func(r *sql.Rows) (s string, err error) { return s, r.Scan(&s) }, `SELECT name FROM schema_migrations`)
 	if err != nil {
 		return err
