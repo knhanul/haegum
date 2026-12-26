@@ -1,0 +1,14 @@
+/bin/
+/var/
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/e2e/results/
+*.db
+*.db-*
+.env
+.env.*
+!.env.example
+# 원본 자료는 저장소에 넣지 않는다
+*.mp4
+*.pdf

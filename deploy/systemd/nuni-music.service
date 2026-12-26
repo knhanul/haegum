@@ -1,0 +1,36 @@
+# Caddy 가 호스트에서 직접 실행되는 서버용 예시다.
+# Caddy 가 컨테이너이면 호스트의 127.0.0.1 에 닿지 못하므로 docker-compose.yml 을 쓴다.
+# 앱 /opt/nuni-music/nuni-music, 설정 /etc/nuni-music/env (root:root 600), DB /var/lib/nuni-music
+[Unit]
+Description=NUNI Music
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nuni-music
+Group=nuni-music
+EnvironmentFile=/etc/nuni-music/env
+Environment=HOST=127.0.0.1 PORT=3180 DATA_DIR=/var/lib/nuni-music GOMEMLIMIT=220MiB
+ExecStart=/opt/nuni-music/nuni-music serve
+Restart=on-failure
+RestartSec=5
+StateDirectory=nuni-music
+StateDirectoryMode=0700
+MemoryHigh=256M
+MemoryMax=384M
+MemorySwapMax=0
+CPUQuota=50%
+TasksMax=128
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

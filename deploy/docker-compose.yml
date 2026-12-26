@@ -1,0 +1,50 @@
+# 서버의 /srv/haegum/docker-compose.yml 로 둔다. 소스는 /srv/haegum/app 에 받는다.
+# Caddy 가 컨테이너 이름으로 접속하므로 ports 를 열지 않는다.
+name: haegum
+services:
+  haegum:
+    image: haegum:${APP_REV:?배포 스크립트가 커밋을 넣는다}
+    build:
+      context: ./app
+      dockerfile: deploy/Dockerfile
+    container_name: haegum
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3180"
+      DATA_DIR: /data
+      MEDIA_ROOT: /nas/lectures
+      GOMEMLIMIT: 220MiB
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+      # 부모 폴더를 rslave 로 묶어야 나중에 마운트하거나 다시 연결한 NAS 가 컨테이너에도 보인다
+      - type: bind
+        source: ./nas
+        target: /nas
+        read_only: true
+        bind:
+          propagation: rslave
+    networks: [web]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    # 지시서의 시험값. 스왑은 쓰지 않게 한다
+    mem_reservation: 256m
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "/nuni-music", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+networks:
+  web:
+    external: true

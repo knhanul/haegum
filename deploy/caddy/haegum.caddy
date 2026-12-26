@@ -1,0 +1,22 @@
+# 기존 Caddy 설정에 이 블록만 추가한다. 영상 폴더를 file_server 로 공개하지 않는다.
+# 전체 주소를 남기는 공용 로그 설정은 가져오지 않는다. 로그인 code 와 state 가 기록되기 때문이다.
+haegum.nuni.co.kr {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	# 기본 대상은 글자 형식뿐이라 video/mp4 와 application/pdf 는 압축하지 않는다
+	encode zstd gzip
+	reverse_proxy haegum:3180
+	log {
+		format filter {
+			wrap json
+			request>uri query {
+				delete code
+				delete state
+			}
+			request>headers>Referer delete
+			resp_headers>Location delete
+		}
+	}
+}
