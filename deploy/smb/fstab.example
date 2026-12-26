@@ -1,0 +1,9 @@
+# /etc/fstab 에 한 줄만 추가한다. <...> 는 서버에서만 채우고 저장소에 적지 않는다.
+#
+# B안(권장): NAS 에 강의 폴더만 읽을 수 있는 전용 계정을 만든다. 서버가 뚫려도 강의 밖 자료와 쓰기가 막힌다.
+# A안: 기존 계정으로 강의 하위 폴더만 ro 로 마운트한다. 준비가 빠르지만 자격증명 자체의 권한은 줄지 않는다.
+# 두 안의 마운트 줄은 같고 credentials 파일의 계정만 다르다. 파일은 root:root 600 이며 앱에 전달하지 않는다.
+#
+# nofail 과 _netdev: NAS 가 꺼져 있어도 서버 부팅이 멈추지 않는다.
+# soft: NAS 가 끊겼을 때 읽기가 끝없이 매달리지 않고 오류로 돌아온다. 읽기 전용이라 쓰기 유실 위험이 없다.
+//<NAS주소>/<공유>/<강의폴더> /srv/haegum/nas/lectures cifs credentials=/etc/<자격증명파일>,ro,nosuid,nodev,noexec,vers=2.1,uid=1000,gid=1000,file_mode=0444,dir_mode=0555,iocharset=utf8,soft,_netdev,nofail,x-systemd.requires=<WireGuard서비스>,x-systemd.mount-timeout=20s 0 0

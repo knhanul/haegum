@@ -1,0 +1,9 @@
+[Unit]
+Description=해금 강의실 매일 백업
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/haegum/app/deploy/backup.sh
+# 승인받은 외부 백업 위치가 정해지면 주석을 풀고 적는다
+#Environment=BACKUP_COPY_DIR=

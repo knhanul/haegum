@@ -1,0 +1,7 @@
+[Unit]
+Description=해금 강의실 월 1회 복원 연습
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/haegum/app/deploy/restore-drill.sh

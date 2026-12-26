@@ -1,0 +1,9 @@
+[Unit]
+Description=해금 강의실 매일 백업
+
+[Timer]
+OnCalendar=*-*-* 04:20:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
