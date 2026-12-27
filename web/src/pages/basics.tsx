@@ -116,7 +116,7 @@ function BowTrainer() {
           <p className="text-4xl font-bold">{p?.kind === "count" ? "예비 박" : d ? word(d.dir) : word(b.first)} <span className="text-2xl">{d ? str[d.string] : str[b.string === "alt" ? "in" : b.string]}</span></p>
           <p className="mt-1 text-muted">{p?.kind === "count" ? "준비하세요" : d ? <>남은 박 <b className="text-xl text-ink tabular-nums">{left}</b> · 다음은 {word(d.next)}{b.bows ? ` · ${p!.round}/${b.bows}번째 활` : ` · ${p!.round}번째 활`}</> : `${b.beats}박에 한 활`}</p>
         </div>
-        <svg viewBox={`0 0 ${W} 190`} className="block h-auto w-full" role="img" aria-label="활의 위치와 세기 목표">
+        <svg viewBox={`0 0 ${W} 190`} className="mx-auto block h-auto max-h-[45dvh] w-full" role="img" aria-label="활의 위치와 세기 목표">
           <path d={Array.from({ length: 41 }, (_, i) => `${i ? "L" : "M"}${(i / 40) * W},${110 - dynamicAt(b.shape, d?.dir === "push" ? 1 - i / 40 : i / 40) * 100}`).join(" ") + ` L${W},110 L0,110 Z`} fill="#e2edff" stroke="#026ef8" strokeWidth="2" />
           <text x="6" y="20" fontSize="19" fill="#55627d">세게</text><text x="6" y="104" fontSize="19" fill="#55627d">여리게</text>
           <line x1="0" x2={W} y1="140" y2="140" stroke="#0d1b3d" strokeWidth="5" strokeLinecap="round" />

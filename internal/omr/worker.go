@@ -188,7 +188,8 @@ func (w *Worker) page(ctx context.Context, id string, page int) (xml []byte, out
 	}
 	found, _ := filepath.Glob(filepath.Join(dir, "out", "*.mxl"))
 	if len(found) == 0 {
-		if err != nil {
+		// 오선이 없는 쪽(정간보, 글)은 "invalid" 로 표시하고 오류로 끝난다. 다시 해도 같으므로 이유를 바로 알린다
+		if err != nil && !strings.Contains(out, "flagged as invalid") {
 			return nil, out, errors.New("인식 프로그램이 오류로 끝났습니다")
 		}
 		return nil, out, errors.New("이 쪽에서 오선 악보를 찾지 못했습니다")

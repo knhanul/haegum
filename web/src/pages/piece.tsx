@@ -12,7 +12,7 @@ import { readScore } from "../music/model";
 import { notationName } from "./library";
 
 export const versionXml = async (id: string) => { const r = await fetch(`/api/v1/versions/${id}/xml`); if (!r.ok) throw await errorOf(r); return r.text(); };
-export const jobText: Record<string, string> = { queued: "변환 차례를 기다리는 중", running: "악보를 읽는 중", done: "변환 끝남", failed: "변환하지 못함", canceled: "변환 취소됨" };
+export const jobText: Record<string, string> = { queued: "변환 차례를 기다리는 중", running: "악보를 읽는 중", review: "변환 끝남, 검토 필요", done: "변환 끝남", failed: "변환하지 못함", cancelled: "변환 취소됨" };
 const originName: Record<string, string> = { omr: "자동 변환", import: "가져옴", edit: "교정", restore: "되돌림", midi: "MIDI 변환" };
 
 export function PiecePage() {

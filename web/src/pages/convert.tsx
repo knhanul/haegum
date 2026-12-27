@@ -42,20 +42,21 @@ export default function ConvertPage() {
   }, [s, pages]);
   useEffect(() => () => { void pdf.current?.destroy(); }, []);
   const active = job && ["queued", "running"].includes(job.state);
+  const finished = !!job && ["review", "done"].includes(job.state);
   useEffect(() => {
     if (!active) return;
     const t = setInterval(() => { get<Job>(`/conversions/${job.id}`).then(setJob, () => {}); status.reload(); }, 3000);
     return () => clearInterval(t);
   }, [active, job?.id]);
   const old = useRef<string | null>(null);
-  useEffect(() => { if (job?.state === "done" && job.version_id && old.current && old.current !== job.version_id) { const from = old.current; old.current = null; void carryMarks(id, from, job.version_id).catch(() => {}); } }, [job, id]);
+  useEffect(() => { if (finished && job.version_id && old.current && old.current !== job.version_id) { const from = old.current; old.current = null; void carryMarks(id, from, job.version_id).catch(() => {}); } }, [job, id]);
   const start = async (again = false) => {
     setError("");
     const use = pages!.filter((p) => p.on);
     old.current = s!.version_id;
     try {
       const key = await sha(JSON.stringify(["v1", DPI, use.map((p) => [p.file ?? s!.document_id ?? s!.files[0].file_id, p.page ?? 0, p.view])]) + (again ? `#${Date.now()}` : ""));
-      if (!again) { const same = await get<Job>(`/conversions/find?score_id=${id}&key=${key}`).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }); if (same && same.state !== "canceled" && same.state !== "failed") return setJob(same); }
+      if (!again) { const same = await get<Job>(`/conversions/find?score_id=${id}&key=${key}`).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }); if (same && same.state !== "cancelled" && same.state !== "failed") return setJob(same); }
       const up: { file_id: string; label: string }[] = [];
       for (const [i, p] of use.entries()) {
         setBusy({ at: `${p.label} 그림을 준비하는 중`, p: (i / use.length) * 100 });
@@ -81,8 +82,8 @@ export default function ConvertPage() {
         <section className="card" aria-live="polite">
           <h2 className="text-xl">{jobText[job.state]}</h2>
           {active && <><div className="mt-3"><Bar percent={(job.pages_done / Math.max(1, job.pages)) * 100} label="변환" /></div><p className="mt-2 text-sm text-muted">{job.pages}쪽 가운데 {job.pages_done}쪽을 읽었습니다.{job.state === "queued" && st && st.queued > 1 ? ` 앞에 ${st.queued - 1}건이 있습니다.` : ""} 이 화면을 닫아도 계속됩니다.</p><div className="mt-3 flex gap-2"><button className="btn" onClick={() => void act("cancel")}>취소</button><Link className="btn" to={`/practice/${id}`}>그동안 연습하기</Link></div></>}
-          {job.state === "done" && <><p className="mt-2">자동으로 읽은 악보입니다. 사람이 아직 확인하지 않았으니 원본과 견주어 주세요. {job.message}</p><div className="mt-3 flex flex-wrap gap-2"><Link className="btn btn-primary" to={`/edit/${id}`}>원본과 견주어 검토하기</Link><Link className="btn" to={`/practice/${id}`}>바로 연습하기</Link></div></>}
-          {(job.state === "failed" || job.state === "canceled") && <><p className="mt-2">{job.message || "읽을 수 있는 오선을 찾지 못했습니다."} 악보 부분만 남기고, 기울기와 대비를 맞추면 나아질 수 있습니다.</p>{job.log && <details className="mt-2 text-sm"><summary>변환 기록</summary><pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-tint p-3 text-xs whitespace-pre-wrap">{job.log}</pre></details>}<div className="mt-3 flex flex-wrap gap-2"><button className="btn" onClick={() => void act("retry")}>그대로 다시</button><Link className="btn" to={`/practice/${id}`}>변환 없이 연습하기</Link></div></>}
+          {finished && <><p className="mt-2">자동으로 읽은 악보입니다. 사람이 아직 확인하지 않았으니 원본과 견주어 주세요. {job.message}</p><div className="mt-3 flex flex-wrap gap-2"><Link className="btn btn-primary" to={`/edit/${id}`}>원본과 견주어 검토하기</Link><Link className="btn" to={`/practice/${id}`}>바로 연습하기</Link></div></>}
+          {(job.state === "failed" || job.state === "cancelled") && <><p className="mt-2">{job.message || "읽을 수 있는 오선을 찾지 못했습니다."} 악보 부분만 남기고, 기울기와 대비를 맞추면 나아질 수 있습니다.</p>{job.log && <details className="mt-2 text-sm"><summary>변환 기록</summary><pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-tint p-3 text-xs whitespace-pre-wrap">{job.log}</pre></details>}<div className="mt-3 flex flex-wrap gap-2"><button className="btn" onClick={() => void act("retry")}>그대로 다시</button><Link className="btn" to={`/practice/${id}`}>변환 없이 연습하기</Link></div></>}
         </section>
       )}
       {busy && <div className="card mt-4" role="status"><p className="mb-2">{busy.at}</p><Bar percent={busy.p} label="준비" /></div>}
@@ -95,7 +96,7 @@ export default function ConvertPage() {
               <Thumb item={p} />
               <div className="mt-2 flex items-center justify-between gap-1"><label className="flex min-h-10 items-center gap-2 font-semibold"><input type="checkbox" className="size-5 accent-blue" checked={p.on} onChange={(e) => setPages(pages.map((x) => (x.key === p.key ? { ...x, on: e.target.checked } : x)))} />{p.label}</label><button className="btn btn-small px-2" onClick={() => setEdit(p.key)}>영역 맞추기</button></div>
             </li>))}</ul>
-          <button className="btn btn-primary mt-6 min-h-[52px] px-8 text-lg" disabled={!pages.some((p) => p.on)} onClick={() => void start(job?.state === "done")}>{pages.filter((p) => p.on).length}쪽 변환하기</button>
+          <button className="btn btn-primary mt-6 min-h-[52px] px-8 text-lg" disabled={!pages.some((p) => p.on)} onClick={() => void start(finished)}>{pages.filter((p) => p.on).length}쪽 변환하기</button>
         </section>
       )}
       {!pages && s && !error && <Loading what="쪽을 불러오는 중입니다" />}

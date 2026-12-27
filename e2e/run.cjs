@@ -16,10 +16,11 @@ const shots = process.env.SHOTS;
 const env = {
   PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), PUBLIC_ORIGIN: origin, DATA_DIR: data, MEDIA_ROOT: nas, MEDIA_EXPECT_SOURCE: "local",
   NUNI_ID_ISSUER: `http://${idp}`, NUNI_ID_CLIENT_ID: "nuni-music-web", NUNI_ID_CLIENT_SECRET: "e2e-client-secret", SESSION_SECRET: "e2e-session-secret-e2e-session-secret",
-  NUNI_MUSIC_OWNER_ID: "00000000-0000-7000-8000-000000000001",
+  NUNI_MUSIC_OWNER_ID: "00000000-0000-7000-8000-000000000001", OMR_WORKER_TOKEN: "e2e-worker-token-e2e-worker-token",
 };
 const procs = [];
 const start = (cmd, args) => { const p = spawn(cmd, args, { cwd: root, env, stdio: ["ignore", fs.openSync(path.join(tmp, path.basename(cmd) + ".log"), "a"), "inherit"] }); procs.push(p); return p; };
+const spawnTool = (cmd, args, more) => { const p = spawn(cmd, args, { cwd: tmp, detached: true, env: { PATH: process.env.PATH, OMR_WORKER_TOKEN: env.OMR_WORKER_TOKEN, ...more }, stdio: ["ignore", fs.openSync(path.join(tmp, path.basename(cmd) + ".log"), "a"), "inherit"] }); procs.push(p); return p; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, what, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await Promise.resolve().then(fn).catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`기다리다 끝남: ${what}`); await sleep(100); } };
 
@@ -129,7 +130,8 @@ async function step(name, fn) {
     await shot(pc, "04-settings");
   });
 
-  const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, get lessons() { return lessons; } };
+  const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, spawnTool, get lessons() { return lessons; } };
+  if (process.env.ONLY === "scores") { await require("./scores.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "practice") { await require("./practice.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
 
   await step("재생, 46분 끝 이동, 이동한 구간은 기록하지 않음", async () => {
@@ -330,6 +332,7 @@ async function step(name, fn) {
   });
 
   await require("./practice.cjs")(kit);
+  await require("./scores.cjs")(kit);
 
   await step("서버를 다시 시작해도 로그인과 기록이 남고, 누니 ID 가 멈춰도 계속 봄", async () => {
     id.kill();

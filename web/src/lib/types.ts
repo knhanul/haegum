@@ -55,7 +55,7 @@ export interface Piece {
 export interface Section { id: string; title: string; jangdan: string }
 export interface FileView { rotate?: number; corners?: [number, number][]; contrast?: number; tilt?: number }
 export interface ScoreFile { file_id: string; name: string; mime: string; size_bytes: number; state: string; view: FileView }
-export interface Job { id: string; score_id: string; state: "queued" | "running" | "done" | "failed" | "canceled"; options: unknown; attempt: number; message: string; log: string; version_id: string | null; pages: number; pages_done: number; created_at: number; started_at: number | null; finished_at: number | null }
+export interface Job { id: string; score_id: string; state: "queued" | "running" | "review" | "done" | "failed" | "cancelled"; options: unknown; attempt: number; message: string; log: string; version_id: string | null; pages: number; pages_done: number; created_at: number; started_at: number | null; finished_at: number | null }
 export interface Score {
   id: string; piece_id: string; piece_title: string; section_id: string | null; shared: boolean; title: string; edition: string; format: "pdf" | "image" | "musicxml" | "midi"; notation: "staff" | "jeonggan";
   document_id: string | null; page_count: number | null; start_page: number | null; end_page: number | null; version_id: string | null; version_no: number | null; reviewed: boolean | null; trashed_at?: number; files: ScoreFile[]; job: Job | null;

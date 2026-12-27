@@ -20,7 +20,6 @@ import (
 	"github.com/knhanul/haegum/internal/config"
 	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/media"
-	"github.com/knhanul/haegum/internal/omr"
 	"github.com/knhanul/haegum/internal/setup"
 	"github.com/knhanul/haegum/internal/store"
 	"github.com/knhanul/haegum/web"
@@ -36,8 +35,7 @@ const usage = `사용법: nuni-music <명령>
   verify  -file <백업>      백업 무결성과 내용 개수 확인
   restore -file <백업>      백업 복원. 서버를 멈춘 뒤에 실행. 로그인 세션은 모두 지움
   files-check               개인 악보와 녹음 파일을 DB 와 대조. 없거나 바뀐 파일, 기록 없는 파일을 셈
-  files-move -dir <폴더>    개인 파일을 새 폴더로 복사하고 내용을 확인. 원래 폴더는 그대로 둠
-  omr-worker                악보 인식 작업기. OMR_SERVER, OMR_WORKER_TOKEN, OMR_BIN 을 씀`
+  files-move -dir <폴더>    개인 파일을 새 폴더로 복사하고 내용을 확인. 원래 폴더는 그대로 둠`
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -77,9 +75,6 @@ func run(cmd string, args []string) error {
 			fmt.Printf("정상: %s, 개인 파일 %d\n", s, n)
 		}
 		return err
-	}
-	if cmd == "omr-worker" {
-		return omrWorker(ctx)
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -231,26 +226,6 @@ func fileTools(ctx context.Context, cfg *config.Config, cmd, dir string) error {
 		return errors.New("개인 파일에 문제가 있습니다")
 	}
 	return nil
-}
-
-func omrWorker(ctx context.Context) error {
-	host, _ := os.Hostname()
-	env := func(k, def string) string {
-		if v := os.Getenv(k); v != "" {
-			return v
-		}
-		return def
-	}
-	limit, err := time.ParseDuration(env("OMR_TIMEOUT", "5m"))
-	if err != nil || limit < 10*time.Second {
-		return errors.New("OMR_TIMEOUT 은 5m 같은 시간이어야 합니다")
-	}
-	w := &omr.Worker{Server: env("OMR_SERVER", ""), Token: env("OMR_WORKER_TOKEN", ""), Name: env("OMR_NAME", host), Bin: env("OMR_BIN", "/opt/audiveris/bin/Audiveris"),
-		Timeout: limit, Poll: 5 * time.Second, Client: &http.Client{Timeout: 2 * time.Minute}}
-	if w.Server == "" || w.Token == "" {
-		return errors.New("OMR_SERVER 와 OMR_WORKER_TOKEN 이 필요합니다")
-	}
-	return w.Run(ctx)
 }
 
 func serve(ctx context.Context, cfg *config.Config) error {
