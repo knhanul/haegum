@@ -60,7 +60,8 @@ services:
       OMR_TIMEOUT: 5m
     networks: [omr]
     read_only: true
-    tmpfs: ["/tmp:size=192m,mode=1777"]
+    # 인식기가 네이티브 라이브러리를 /tmp 에 풀어 실행하므로 exec 가 있어야 한다
+    tmpfs: ["/tmp:size=192m,mode=1777,exec"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 128
