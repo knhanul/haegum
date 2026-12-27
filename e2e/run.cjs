@@ -249,6 +249,7 @@ async function step(name, fn) {
         await phone.locator("main").waitFor();
         await sleep(url.startsWith("/learn") ? 1200 : 300);
         const over = await phone.evaluate((w) => Math.max(document.documentElement.scrollWidth, innerWidth) - w, w);
+        if (over > 0) console.log(await phone.evaluate((w) => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > w + 1).slice(-6).map((e) => e.outerHTML.slice(0, 160)), w));
         assert(over <= 0, `${w}x${h} ${url} 가로 넘침 ${over}`);
         await shot(phone, `10-${w}x${h}${url.replace(/\/learn.*/, "-learn").replace("/", "-").replace(/\W+/g, "-")}`);
       }
@@ -331,8 +332,8 @@ async function step(name, fn) {
     proxy.kill();
   });
 
-  await require("./practice.cjs")(kit);
-  await require("./scores.cjs")(kit);
+  if (process.env.ONLY !== "core") await require("./practice.cjs")(kit);
+  if (process.env.ONLY !== "core") await require("./scores.cjs")(kit);
 
   await step("서버를 다시 시작해도 로그인과 기록이 남고, 누니 ID 가 멈춰도 계속 봄", async () => {
     id.kill();

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { fullCorners, homography } from "../lib/image";
+import { jangdanChain, jangdans } from "../music/jangdan";
 import { period } from "../pages/journal";
 import { measureDelay } from "../pitch/calibrate";
 import { laps, samePlace } from "./align";
@@ -51,5 +52,16 @@ describe("일지 기간", () => {
     expect(w.to - w.from).toBe(7 * 86_400_000);
     expect(new Date(m.from).toISOString()).toBe("2026-10-31T15:00:00.000Z");
     expect(new Date(m.to).toISOString()).toBe("2026-11-30T15:00:00.000Z");
+  });
+});
+
+describe("장단 잇기", () => {
+  it("정한 수만큼 친 뒤 다음 장단으로 넘어가고 처음으로 돌아온다", () => {
+    const g = jangdans.find((x) => x.id === "gutgeori")!, j = jangdans.find((x) => x.id === "jajinmori")!;
+    const o = () => ({ bpm: 1, mute: "none" as const, every: 0, random: 0, click: false, bars: 0, seed: 7 });
+    const list = [...jangdanChain([{ j: g, bars: 2, bpm: 80 }, { j, bars: 1, bpm: 100 }], o, 2)];
+    expect(list.map((p) => p.label)).toEqual([g.name, g.name, j.name, g.name, g.name, j.name]);
+    expect(list[0].dur).toBeCloseTo(3); expect(list[2].dur).toBeCloseTo(2.4); // 큰박 넷
+    expect(list[2].evs.length).toBe(j.strokes.length);
   });
 });

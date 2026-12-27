@@ -102,6 +102,32 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await o.context().close();
   });
 
+  await step("정간보 원본 위에 칸 자리를 표시하면 같은 칸을 오감", async () => {
+    const d = await send(p, "POST", "/docs", { kind: "jeonggan", name: "원본 견주기", piece_id: fromPdf.piece_id, score_id: fromPdf.id, data: { title: "원본 견주기", hwang: 63, bpm: 60, per: 4, groups: [], columns: [{ cells: Array.from({ length: 4 }, () => [[{ k: "hold" }]]) }] } });
+    await p.goto(`${origin}/jeonggan/${d.body.id}`);
+    await btn("원본").click();
+    const c = p.locator(".bench-sheet canvas").first();
+    await until(() => c.evaluate((x) => x.width > 300), "원본 그림");
+    await sleep(500);
+    await btn("칸 자리 표시하기").click();
+    const b = await c.boundingBox();
+    await p.mouse.click(b.x + b.width * 0.9, b.y + b.height * 0.1);
+    await p.mouse.click(b.x + b.width * 0.1, b.y + b.height * 0.3);
+    await p.getByRole("button", { name: /^원본 \d+각/ }).first().waitFor();
+    assert.equal(await p.getByRole("button", { name: /^원본 \d+각/ }).count(), 40);
+    // 오른쪽 맨 위가 첫 칸, 그 왼쪽 줄이 다음 각
+    const one = await p.getByRole("button", { name: "원본 1각 1정간" }).boundingBox(), two = await p.getByRole("button", { name: "원본 2각 1정간" }).boundingBox(), low = await p.getByRole("button", { name: "원본 1각 2정간" }).boundingBox();
+    assert(one.x > two.x && Math.abs(one.y - two.y) < 2 && low.y > one.y && Math.abs(low.x - one.x) < 2, "읽는 순서");
+    await p.getByRole("button", { name: "원본 3각 2정간" }).click();
+    await p.getByText("3각 2정간").first().waitFor();
+    await p.getByLabel("정간 내용").fill("임");
+    await p.getByLabel("정간 내용").press("Enter");
+    await p.getByText("저장됨").waitFor();
+    await shot(p, "68-jeonggan-source");
+    const saved = (await get(`/docs/${d.body.id}`)).data;
+    assert.equal(saved.columns.length, 10); assert.equal(saved.grids.length, 1);
+  });
+
   if (!process.env.OMR_BIN) { console.log("건너뜀 자동 인식: OMR_BIN 에 Audiveris 실행 파일이 없습니다"); await p.context().close(); return; }
 
   const bin = path.join(tmp, "omr-worker");

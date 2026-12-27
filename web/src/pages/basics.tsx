@@ -11,7 +11,7 @@ import { useKeys, useWakeLock } from "../lib/keys";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import type { Doc } from "../lib/types";
 import { defaultRoot, fingerings, scales, sequence, tunings, type Scale, type Way } from "../music/haegum";
-import { hits, jangdanPhases, jangdans, sobak, type Jangdan, type JangdanPlay } from "../music/jangdan";
+import { hits, jangdanChain, jangdanPhases, type ChainItem, jangdans, sobak, type Jangdan, type JangdanPlay } from "../music/jangdan";
 import { noteName } from "../music/names";
 import { median } from "../pitch/analyze";
 import type { Frame } from "../pitch/yin";
@@ -294,10 +294,11 @@ function JangdanTool() {
   const own = useGet<Doc<Jangdan>[]>("/docs?kind=jangdan"), all: (Jangdan & { doc?: Doc<Jangdan> })[] = useMemo(() => [...jangdans, ...(own.data ?? []).map((d) => ({ ...d.data, id: d.id, name: d.name, own: true, doc: d }))], [own.data]);
   const pf = usePrefs(), [id, setId] = useState("gutgeori"), j = all.find((x) => x.id === id) ?? jangdans[1], [o, setO] = useState<JangdanPlay>({ bpm: j.bpm, mute: "none", every: 0, random: 0, click: false, bars: 0, seed: 7 }), live = useRef(o), [at, setAt] = useState(-1), [edit, setEdit] = useState<Jangdan | null>(null), [err, setErr] = useState(""), [taps, setTaps] = useState<number[]>([]);
   live.current = o;
-  const st = useTransport({ end: () => log.round(o.bpm) }), log = useLog({ activity: "jangdan", mode: j.name }, st.state === "playing"), shown = edit ?? j;
+  const st = useTransport({ end: () => log.round(o.bpm) }), log = useLog({ activity: "jangdan", mode: j.name }, st.state === "playing"), playing = st.state !== "idle" ? all.find((x) => x.id === (st.phase?.data as { id?: string })?.id) : undefined, shown = edit ?? playing ?? j;
   useWakeLock(st.state === "playing");
   useEffect(() => { if (st.state === "idle") { setAt(-1); return; } let q = requestAnimationFrame(function f() { const p = st.t.position(), u = (p?.phase.data as { unit?: number })?.unit; if (p && u) setAt(Math.floor(p.t / u + 1e-6)); q = requestAnimationFrame(f); }); return () => cancelAnimationFrame(q); }, [st.state, st.t]);
-  const start = () => { setTaps([]); void st.start(jangdanPhases(shown, () => live.current)); };
+  const [chain, setChain] = useState<ChainItem[]>([]), linked = chain.length > 0 && !edit;
+  const start = () => { setTaps([]); void st.start(linked ? jangdanChain(chain.map((c) => ({ ...c, j: all.find((x) => x.id === c.id)! })).filter((c) => c.j), () => live.current, 0) : jangdanPhases(shown, () => live.current)); };
   const set = (v: Partial<JangdanPlay>) => setO({ ...o, ...v }), quiet = (st.phase?.data as { quiet?: boolean })?.quiet;
   /** 화면을 두드려 박을 지켰는지 본다. 가장 가까운 큰박과의 차이다 */
   const tap = () => { const p = st.t.position(), u = (p?.phase.data as { unit?: number })?.unit; if (!p || !u) return; let best = 9, a = 0; for (const g of [...shown.groups, 0]) { const d = p.t - a * u; if (Math.abs(d) < Math.abs(best)) best = d; a += g; } setTaps((t) => [...t.slice(-15), Math.round(best * 1000)]); };
@@ -307,9 +308,9 @@ function JangdanTool() {
     <div className="grid items-start gap-6 [&>*]:min-w-0 lg:grid-cols-[1.4fr_1fr]">
       <section className="card grid content-start gap-4">
         <Chips label="장단" options={all.map((x) => [x.id, x.name] as const)} value={j.id} onChange={(k) => { st.stop(); setEdit(null); setId(k); set({ bpm: all.find((x) => x.id === k)!.bpm }); }} />
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-2xl">{edit ? <input className="field" aria-label="장단 이름" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /> : j.name}</h2><span className="text-muted">{shown.meter} · {shown.groups.join("+")}</span></div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-2xl">{edit ? <input className="field" aria-label="장단 이름" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /> : shown.name}</h2><span className="text-muted">{shown.meter} · {shown.groups.join("+")}</span></div>
         {edit ? <><div className="grid grid-cols-6 gap-1 sm:grid-cols-12">{Array.from({ length: sobak(edit) }, (_, i) => { const s = edit.strokes.find((x) => x.at === i); return <button key={i} className="grid h-14 place-items-center rounded-lg border border-line text-sm font-bold" aria-label={`${i + 1}번째 ${s?.say ?? "빔"}`} onClick={() => cycle(i)}>{s?.say ?? <span className="text-line">·</span>}</button>; })}</div><p className="text-sm text-muted">칸을 누를 때마다 덩, 쿵, 덕, 기덕, 더러러러, 변죽, 빔 순서로 바뀝니다.</p>
-          <label className="flex items-center gap-2 text-sm">큰박 묶음<input className="field field-small w-40" value={edit.groups.join("+")} onChange={(e) => { const g = e.target.value.split("+").map(Number).filter((n) => n >= 1 && n <= 12); if (g.length && g.reduce((a, b) => a + b, 0) <= 48) setEdit({ ...edit, groups: g, strokes: edit.strokes.filter((s) => s.at < g.reduce((a, b) => a + b, 0)) }); }} /></label></> : <JangdanRow j={j} at={quiet ? undefined : at} />}
+          <label className="flex items-center gap-2 text-sm">큰박 묶음<input className="field field-small w-40" value={edit.groups.join("+")} onChange={(e) => { const g = e.target.value.split("+").map(Number).filter((n) => n >= 1 && n <= 12); if (g.length && g.reduce((a, b) => a + b, 0) <= 48) setEdit({ ...edit, groups: g, strokes: edit.strokes.filter((s) => s.at < g.reduce((a, b) => a + b, 0)) }); }} /></label></> : <JangdanRow j={shown} at={quiet ? undefined : at} />}
         {quiet && <p className="text-center font-semibold text-loop" role="status">빈 장단입니다. 속으로 이어 가세요.</p>}
         <PlayBar st={st} start={start} label="장단 듣기" />
         {st.state === "playing" && <div className="flex flex-wrap items-center gap-3"><button className="btn min-h-[64px] flex-1 text-lg" onPointerDown={tap}>큰박마다 두드리기</button>{taps.length >= 4 && <p className="text-sm">차이 가운데 값 {median(taps) > 0 ? "+" : ""}{median(taps)}ms</p>}</div>}
@@ -323,6 +324,11 @@ function JangdanTool() {
         <div><p className="mb-1 font-medium">빈 장단</p><Chips label="빈 장단" options={[[0, "없음"], [2, "번갈아"], [4, "네 번에 한 번"]]} value={o.every} onChange={(every) => set({ every })} /></div>
         <Stepper label="무작위로 비우기" value={o.random} min={0} max={80} step={10} unit="%" onChange={(random) => set({ random })} />
         <Check label="큰박에 메트로놈" on={o.click} onChange={(click) => set({ click })} />
+        <section className="grid gap-2" aria-label="장단 잇기"><p className="font-medium">장단 잇기</p>
+          {chain.map((c, i) => <div key={i} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1"><span className="min-w-0 flex-1 truncate font-semibold">{i + 1}. {all.find((x) => x.id === c.id)?.name ?? "지운 장단"}</span><input className="field field-small w-16 text-center" type="number" min={1} max={99} aria-label={`${i + 1}번째 장단 수`} value={c.bars} onChange={(e) => setChain(chain.map((x, k) => (k === i ? { ...x, bars: Math.min(99, Math.max(1, Number(e.target.value) || 1)) } : x)))} /><span className="text-sm text-muted">번 · {c.bpm}</span><button className="iconbtn" aria-label={`${i + 1}번째 빼기`} onClick={() => setChain(chain.filter((_, k) => k !== i))}>×</button></div>)}
+          <button className="btn btn-small w-fit" onClick={() => setChain([...chain, { id: j.id, bars: 4, bpm: o.bpm }])}>{j.name} 이어 붙이기</button>
+          {chain.length > 0 && <p className="text-sm text-muted">차례대로 치고 처음으로 돌아갑니다. 빠르기는 붙일 때의 값을 씁니다.</p>}
+        </section>
         <Stepper label="장단 수 (0이면 계속)" value={o.bars} min={0} max={200} onChange={(bars) => set({ bars })} />
         <Level label="장구" value={pf.volumes.janggu} onChange={(v) => setPrefs({ volumes: { ...pf.volumes, janggu: v } })} />
         <p className="text-sm text-muted">소리는 합성한 장구입니다. 구음과 치는 자리는 유파와 곡에 따라 다를 수 있습니다.</p>

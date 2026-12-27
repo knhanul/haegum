@@ -113,7 +113,7 @@ export function PdfView({ documentId, page, onPage, pageCount, start, score, exp
       }
     })();
     return () => { live = false; task?.cancel(); };
-  }, [doc, page, fit, size, attempt]);
+  }, [doc, page, fit, size.w, fit === "page" ? size.h : 0, attempt]); // 너비에 맞춘 동안은 높이만 바뀌어도 다시 그리지 않는다
 
   useEffect(() => { box.current?.scrollTo(0, 0); }, [page, documentId]);
 

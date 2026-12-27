@@ -174,7 +174,7 @@ function Study({ lesson }: { lesson: Lesson }) {
         <section ref={panel} className="panel" aria-label="교재와 메모">
           <div className="flex flex-none items-center gap-1 border-b border-line p-1.5" role="tablist">
             {([["score", "악보"], ["practice", "연습"], ["notes", `메모${notes.data?.length ? ` ${notes.data.length}` : ""}`], ["list", "목록"]] as [Tab, string][]).map(([k, label]) => (
-              <button key={k} role="tab" id={`tab-${k}`} aria-controls={`panel-${k}`} aria-selected={tab === k} className="chip" onClick={() => setTab(k)}>{label}</button>
+              <button key={k} role="tab" id={`tab-${k}`} aria-controls={`panel-${k}`} aria-selected={tab === k} className="chip max-[380px]:px-2.5" onClick={() => setTab(k)}>{label}</button>
             ))}
             <span className="ml-auto lg:hidden"><CompleteButton done={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })} /></span>
           </div>

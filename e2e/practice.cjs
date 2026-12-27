@@ -296,6 +296,12 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await p.getByLabel("정간 내용").waitFor();
     await sleep(300);
     await shot(p, "40-jeonggan");
+    // 원본과 견주기: 오선보의 같은 마디, 사진 위의 같은 칸
+    await btn("원본").click();
+    await p.locator(".sheet-svg g.note").first().waitFor({ timeout: 15000 });
+    await p.locator(".sheet-svg g.measure").nth(3).click({ position: { x: 60, y: 4 }, force: true });
+    await until(async () => !/^1각 1정간/.test(await p.locator(".bench-panel-body p").first().innerText()), "오선보에서 정간으로");
+    await btn("닫기").click();
     await btn("뒤에 각 넣기").click();
     await p.getByLabel("정간 내용").fill("황 태/중");
     await p.getByLabel("정간 내용").press("Enter");

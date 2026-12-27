@@ -27,6 +27,7 @@ export const jangdans: Jangdan[] = [
   { id: "jinyang-push", name: "진양조 (맺는 각)", meter: "18/8", groups: three(6), strokes: s("덩0! 덕12"), bpm: 40, unit: "점4분음표", tempo: unknown, note: "네 각이 밀고 달고 맺고 푸는 흐름으로 이어집니다. 이것은 맺는 각의 골격입니다.", source: [aks("E0054786", "진양")] },
   { id: "jinyang", name: "진양조 (푸는 각)", meter: "18/8", groups: three(6), strokes: s("덩0! 쿵12 쿵15"), bpm: 40, unit: "점4분음표", tempo: unknown, note: "푸는 각의 골격입니다.", source: [aks("E0054786", "진양")] },
   { id: "eotmori", name: "엇모리", meter: "10/8", groups: [3, 2, 3, 2], strokes: s("덩0! 궁2 딱3 궁5 궁7 딱8!"), bpm: 100, unit: "3소박 한 박", tempo: unknown, note: "3+2+3+2 로 묶입니다. 긴 박과 짧은 박이 번갈아 나옵니다.", source: [aks("E0036249", "엇모리")] },
+  { id: "jajin-taryeong", name: "잦은타령 (볶는타령)", meter: "12/8", groups: three(4), strokes: s("덩0! 변죽6! 변죽8!"), bpm: 110, unit: "점4분음표", tempo: "3소박 조금 빠른 4박자. 숫자는 연습 시작값", note: "타령을 빠르게 치는 장단입니다. 전체 구음을 확인하지 못해 박과 강세의 골격만 넣었습니다.", source: [aks("E0058697", "타령장단")] },
   { id: "taryeong", name: "타령", meter: "12/8", groups: three(4), strokes: s("덩0! 변죽6! 변죽8"), bpm: 70, unit: "점4분음표", tempo: unknown, note: "전체 구음을 확인하지 못해 박과 강세의 골격만 넣었습니다.", source: [aks("E0058697", "타령")] },
 ];
 
@@ -48,6 +49,12 @@ export function* jangdanPhases(j: Jangdan, o: () => JangdanPlay, evs?: (bar: num
     if (p.click) beatStarts(j).forEach((at, i) => list.push({ t: at * unit, k: "click", acc: i ? 0 : 2 }));
     if (evs) list.push(...evs(bar, unit));
     list.sort((a, b) => a.t - b.t);
-    yield { kind: "play", label: quiet ? "빈 장단" : j.name, round: bar + 1, rounds: p.bars, rate: 1, bpm: p.bpm, dur: sobak(j) * unit, evs: list, origin: 0, cursor: true, piano: 0, record: false, data: { quiet, unit } };
+    yield { kind: "play", label: quiet ? "빈 장단" : j.name, round: bar + 1, rounds: p.bars, rate: 1, bpm: p.bpm, dur: sobak(j) * unit, evs: list, origin: 0, cursor: true, piano: 0, record: false, data: { quiet, unit, id: j.id } };
   }
+}
+export interface ChainItem { id: string; bars: number; bpm: number }
+/** 여러 장단을 정한 수만큼 차례로 잇는다. times 번 돌고, 0 이면 멈출 때까지 돈다 */
+export function* jangdanChain(items: { j: Jangdan; bars: number; bpm: number }[], o: () => JangdanPlay, times: number): Generator<Phase> {
+  if (!items.length) return;
+  for (let n = 0; times === 0 || n < times; n++) for (const it of items) yield* jangdanPhases(it.j, () => ({ ...o(), bpm: it.bpm, bars: Math.max(1, it.bars), seed: o().seed + n }));
 }

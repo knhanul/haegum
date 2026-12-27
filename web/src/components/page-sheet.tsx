@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { micText, useMic } from "../audio/mic";
 import { saveTake, TakeRecorder } from "../audio/recorder";
@@ -23,7 +23,7 @@ const editions: Record<string, string> = { fingered: "운지 있음", plain: "�
 export const editionName = (e: string) => editions[e] ?? e;
 
 /** 사진 악보 한 장. 저장해 둔 회전과 자르기를 적용해 보여 준다 */
-export function ImagePage({ file, zoom }: { file: ScoreFile; zoom: number }) {
+export function ImagePage({ file, zoom, overlay, onPoint }: { file: ScoreFile; zoom: number; overlay?: ReactNode; onPoint?: (x: number, y: number) => void }) {
   const holder = useRef<HTMLDivElement>(null), [error, setError] = useState(""), [busy, setBusy] = useState(true);
   useEffect(() => {
     let live = true;
@@ -33,7 +33,7 @@ export function ImagePage({ file, zoom }: { file: ScoreFile; zoom: number }) {
     img.src = `/api/v1/files/${file.file_id}/content`;
     return () => { live = false; img.src = ""; };
   }, [file]);
-  return <div className="h-full overflow-auto bg-[#dfe3ea]">{busy && <div className="p-4"><Loading what="악보를 여는 중입니다" /></div>}{error && <div className="p-4"><Failed message={error} /></div>}<div ref={holder} className="mx-auto" style={{ width: `${zoom * 100}%` }} /></div>;
+  return <div className="h-full overflow-auto bg-[#dfe3ea]">{busy && <div className="p-4"><Loading what="악보를 여는 중입니다" /></div>}{error && <div className="p-4"><Failed message={error} /></div>}<div className="relative mx-auto" style={{ width: `${zoom * 100}%` }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onPoint?.((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}><div ref={holder} />{!busy && !error && overlay}</div></div>;
 }
 
 type Tab = "play" | "pitch" | "finger" | "lesson" | "memo";

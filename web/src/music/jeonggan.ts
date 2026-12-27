@@ -7,7 +7,9 @@ import { buildTimeline, type PlayNote, type Timeline } from "./timeline";
 export interface Tok { k: "note" | "hold" | "rest"; i?: number; o?: number; orn?: string; bow?: "" | "pull" | "push"; str?: "" | "in" | "out"; fin?: string }
 export type Cell = Tok[][];
 export interface Column { cells: Cell[]; words?: string }
-export interface Jeonggan { title: string; hwang: number; bpm: number; per: number; groups: number[]; columns: Column[]; jangdan?: string; memo?: string } // per 는 한 각의 정간 수
+export interface Jeonggan { title: string; hwang: number; bpm: number; per: number; groups: number[]; columns: Column[]; jangdan?: string; memo?: string; grids?: Grid[] } // per 는 한 각의 정간 수
+/** 원본 쪽 위의 칸 자리. 오른쪽 줄부터 위에서 아래로 start 번째 정간이 이어진다. 자리는 쪽 크기에 대한 비율 */
+export interface Grid { score: string; page: number; x: number; y: number; w: number; h: number; cols: number; rows: number; start: number }
 export const emptyCell = (): Cell => [[{ k: "hold" }]];
 export const newJeonggan = (title: string, per = 12, columns = 4): Jeonggan => ({ title, hwang: HWANG, bpm: 60, per, groups: [], columns: Array.from({ length: columns }, () => ({ cells: Array.from({ length: per }, emptyCell) })) });
 

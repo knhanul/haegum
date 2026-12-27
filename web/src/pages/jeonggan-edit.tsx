@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { downloadBlob } from "../audio/recorder";
+import { JeongganSource } from "../components/jeonggan-source";
 import { JeongganView } from "../components/jeonggan-view";
 import type { SheetHandle } from "../components/sheet";
 import { Check, Chips, Failed, Icon, Loading, Modal, Stepper, useTitle } from "../components/ui";
@@ -9,7 +10,7 @@ import { when } from "../lib/format";
 import { typing } from "../lib/keys";
 import type { Doc } from "../lib/types";
 import { jangdans, sobak } from "../music/jangdan";
-import { emptyCell, formatCell, jeongganTimeline, parseCell, toStaff, type Cell, type Jeonggan } from "../music/jeonggan";
+import { emptyCell, formatCell, jeongganTimeline, parseCell, toStaff, type Cell, type Grid, type Jeonggan } from "../music/jeonggan";
 import { YUL, YUL_HAN, noteName, yulMidi } from "../music/names";
 import { useTransport } from "../practice/use-transport";
 import { defaultPlan, planPhases } from "../practice/phase";
@@ -29,6 +30,7 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
   const [err, setErr] = useState(""), [state, setState] = useState<"saved" | "saving" | "dirty" | "failed">("saved"), [hangul, setHangul] = useState(false), [zoom, setZoom] = useState(1), [setup, setSetup] = useState(false), [history, setHistory] = useState(false);
   const past = useRef<Jeonggan[]>([]), future = useRef<Jeonggan[]>([]), version = useRef(doc.version), latest = useRef({ j, name }), timer = useRef<ReturnType<typeof setTimeout>>(undefined), view = useRef<SheetHandle>(null), input = useRef<HTMLInputElement>(null);
   latest.current = { j, name };
+  const [src, setSrc] = useState(!!doc.data.grids?.length && innerWidth >= 900), [now, setNow] = useState<number | null>(null);
   const st = useTransport();
   useTitle(`${name} 정간보`);
   const save = useCallback(async () => {
@@ -50,8 +52,9 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
   const yul = (i: number) => add(`${oct < 0 ? (oct === -2 ? "배탁" : "탁") : oct > 0 ? (oct === 2 ? "중청" : "청") : ""}${YUL[i]}`, text.trim() && !text.endsWith("/") ? " " : " ");
   const listen = () => { if (st.state === "playing") return st.stop(); const l = jeongganTimeline(j, sel.c, j.columns.length - 1); void st.start(planPhases(l, { ...defaultPlan, mode: "listen", bpm: j.bpm }), l.notes.map((n) => n.midi)); };
   useEffect(() => {
-    if (st.state !== "playing") { view.current?.light([], -1); return; }
-    let id = requestAnimationFrame(function f() { const p = st.t.position(), l = p?.phase.line; if (p && l) view.current?.light(l.notes.filter((n) => n.sec <= p.t && n.sec + n.durSec > p.t).flatMap((n) => n.ids), l.visits.findLast((v) => v.sec <= p.t)?.measure ?? 0); id = requestAnimationFrame(f); });
+    if (st.state !== "playing") { view.current?.light([], -1); setNow(null); return; }
+    let id = requestAnimationFrame(function f() { const p = st.t.position(), l = p?.phase.line; if (p && l) setNow(l.visits[0].measure * j.per + Math.floor(l.toBeat(p.t) + 1e-6));
+      if (p && l) view.current?.light(l.notes.filter((n) => n.sec <= p.t && n.sec + n.durSec > p.t).flatMap((n) => n.ids), l.visits.findLast((v) => v.sec <= p.t)?.measure ?? 0); id = requestAnimationFrame(f); });
     return () => cancelAnimationFrame(id);
   }, [st.state, st.t]);
   useEffect(() => {
@@ -68,6 +71,11 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
   const cell = j.columns[sel.c].cells[sel.k], tok = cell.flat().find((t) => t.k === "note");
   const setTok = (p: Partial<NonNullable<typeof tok>>) => { let hit = false; put(cell.map((r) => r.map((t) => (!hit && t.k === "note" ? ((hit = true), { ...t, ...p }) : t)))); };
   const col = (fn: (c: Jeonggan["columns"]) => Jeonggan["columns"]) => { const n = { ...j, columns: fn([...j.columns]) }; change(n); go(Math.min(sel.c, n.columns.length - 1), sel.k, n); };
+  const grids = (g: Grid[]) => { // 표시한 칸이 정간보보다 많으면 빈 각을 더한다
+    const need = Math.ceil(Math.max(0, ...g.map((x) => x.start + x.cols * x.rows)) / j.per), more = Math.max(0, need - j.columns.length);
+    change({ ...j, grids: g, columns: more ? [...j.columns, ...Array.from({ length: more }, () => ({ cells: Array.from({ length: j.per }, emptyCell) }))] : j.columns });
+  };
+  const wide = innerWidth >= 700;
   return (
     <div className="bench" data-panel="open">
       <header className="bench-top">
@@ -76,10 +84,13 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
         <span className="text-sm text-muted max-sm:sr-only" role="status">{{ saved: "저장됨", saving: "저장 중", dirty: "", failed: "저장 못함" }[state]}</span>{state === "failed" && <button className="btn btn-small" onClick={() => void save()}>다시 저장</button>}
         <button className="iconbtn" aria-label="되돌리기" disabled={!past.current.length} onClick={() => undo(past.current, future.current)}><Icon name="undo" /></button>
         <button className="iconbtn" aria-label="다시 하기" disabled={!future.current.length} onClick={() => undo(future.current, past.current)}><Icon name="redo" /></button>
+        {doc.piece_id && <button className="btn btn-small" aria-pressed={src} onClick={() => setSrc(!src)}>원본</button>}
         <button className="btn btn-small" onClick={() => setSetup(true)}>설정</button>
         <Link className="btn btn-small btn-primary" to={`/jeonggan/${doc.id}/practice`} onClick={() => { if (state !== "saved") void save(); }}>연습</Link>
       </header>
-      <section className="bench-sheet"><JeongganView ref={view} doc={j} zoom={zoom} hangul={hangul} follow selected={sel} strokes={strokesFor(j.jangdan, j.per)} onCell={(c, k) => { go(c, k); if (innerWidth >= 900) input.current?.focus(); }} /></section>
+      <section className="bench-sheet grid" style={{ gridTemplateColumns: src && wide ? "1fr 1fr" : "1fr", gridTemplateRows: "minmax(0,1fr)" }}>
+        {src && doc.piece_id && <div className="@container min-h-0 min-w-0 border-r border-line"><JeongganSource pieceId={doc.piece_id} scoreId={doc.score_id} per={j.per} at={sel.c * j.per + sel.k} playing={now} grids={j.grids ?? []} onGrids={grids} onCell={(i) => go(Math.floor(i / j.per), i % j.per)} onClose={() => setSrc(false)} /></div>}
+        {(!src || wide) && <div className="relative min-h-0 min-w-0"><JeongganView ref={view} doc={j} zoom={zoom} hangul={hangul} follow selected={sel} strokes={strokesFor(j.jangdan, j.per)} onCell={(c, k) => { go(c, k); if (innerWidth >= 900) input.current?.focus(); }} /></div>}</section>
       <aside className="bench-panel" aria-label="정간보 편집">
         <div className="bench-panel-body grid content-start gap-4">
           <p className="text-lg font-bold">{sel.c + 1}각 {sel.k + 1}정간 {tok && <span className="text-sm font-medium text-muted">{noteName(yulMidi(tok.i!, tok.o!, j.hwang))}</span>}</p>

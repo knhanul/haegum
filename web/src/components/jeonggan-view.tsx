@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { hanName, tokId, type Jeonggan, type Tok } from "../music/jeonggan";
 import { solfege, yulMidi, yulName } from "../music/names";
 import type { SheetHandle } from "./sheet";
@@ -13,6 +13,7 @@ const mark: Record<string, string> = { pull: "⊓", push: "∨" };
 export function JeongganView({ doc, zoom, hangul, range, hide, follow, selected, sol, strokes, onCell, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const last = useRef(-1);
+  useEffect(() => { if (selected) box.current?.querySelector(`[data-col="${selected.c}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" }); }, [selected?.c]);
   useImperativeHandle(ref, () => ({
     light: (ids, m) => {
       const el = box.current;
