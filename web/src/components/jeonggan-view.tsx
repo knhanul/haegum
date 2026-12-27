@@ -42,7 +42,7 @@ export function JeongganView({ doc, zoom, hangul, range, hide, follow, selected,
                 <div key={k} data-cell={`${ci}-${k}`} role={onCell ? "button" : undefined} aria-label={`${ci + 1}각 ${k + 1}정간 ${cell.flat().map((t) => (t.k === "note" ? yulName(t.i!, t.o!) : t.k === "rest" ? "쉼" : "이어짐")).join(" ")}`}
                   className={`jg-cell ${groupEnd.has(k) ? "group" : ""} ${range && ci >= range.from && ci <= range.to ? "in" : ""} ${selected?.c === ci && selected.k === k ? "sel" : ""}`} onClick={(e) => onCell?.(ci, k, e)}>
                   {cell.map((row, r) => (
-                    <div key={r} className="jg-row">{row.map((t, i) => (
+                    <div key={r} className="jg-row" style={cell.length > 2 || row.length > 2 ? { fontSize: `${Math.min(cell.length > 2 ? 2.2 / cell.length : 1, row.length > 2 ? 2.4 / row.length : 1)}em` } : undefined}>{row.map((t, i) => (
                       <span key={i} className="jg-tok" data-tok={tokId(ci, k, r, i)}>
                         {token(t)}
                         {t.k === "note" && (t.fin || t.bow || sol) && <sub className="ml-0.5 font-sans text-[0.5em] text-blue-dark">{t.bow ? mark[t.bow] : ""}{t.fin}{sol ? solfege(yulMidi(t.i!, t.o!, doc.hwang), -2) : ""}</sub>}

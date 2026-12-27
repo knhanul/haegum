@@ -10,10 +10,11 @@ const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nuni-music-e2e-"));
 const nas = path.join(tmp, "nas"), data = path.join(tmp, "data"), bin = path.join(tmp, "nuni-music");
-const origin = "http://localhost:3180", idp = "127.0.0.1:3181";
+const port = Number(process.env.E2E_PORT ?? 3180); // 여러 벌을 함께 돌릴 때 바꾼다
+const origin = `http://localhost:${port}`, idp = `127.0.0.1:${port + 1}`;
 const shots = process.env.SHOTS;
 const env = {
-  PATH: process.env.PATH, HOME: process.env.HOME, PORT: "3180", PUBLIC_ORIGIN: origin, DATA_DIR: data, MEDIA_ROOT: nas, MEDIA_EXPECT_SOURCE: "local",
+  PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), PUBLIC_ORIGIN: origin, DATA_DIR: data, MEDIA_ROOT: nas, MEDIA_EXPECT_SOURCE: "local",
   NUNI_ID_ISSUER: `http://${idp}`, NUNI_ID_CLIENT_ID: "nuni-music-web", NUNI_ID_CLIENT_SECRET: "e2e-client-secret", SESSION_SECRET: "e2e-session-secret-e2e-session-secret",
   NUNI_MUSIC_OWNER_ID: "00000000-0000-7000-8000-000000000001",
 };
@@ -38,7 +39,7 @@ let passed = 0;
 async function step(name, fn) {
   if (process.env.STEP && passed >= 4 && !/등록/.test(name) && !new RegExp(process.env.STEP).test(name)) return; // 고치는 동안 일부만 돌린다
   const t = Date.now();
-  await fn();
+  try { await fn(); } catch (e) { if (!process.env.STEP) throw e; console.log(`실패 ${name}\n${e.stack.split("\n").slice(0, 8).join("\n")}`); return; }
   passed++;
   console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)}초)`);
 }
@@ -245,7 +246,7 @@ async function step(name, fn) {
         await phone.goto(origin + url);
         await phone.locator("main").waitFor();
         await sleep(url.startsWith("/learn") ? 1200 : 300);
-        const over = await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        const over = await phone.evaluate((w) => Math.max(document.documentElement.scrollWidth, innerWidth) - w, w);
         assert(over <= 0, `${w}x${h} ${url} 가로 넘침 ${over}`);
         await shot(phone, `10-${w}x${h}${url.replace(/\/learn.*/, "-learn").replace("/", "-").replace(/\W+/g, "-")}`);
       }
@@ -295,7 +296,7 @@ async function step(name, fn) {
   // CADDY=실행 파일 경로 를 주면 배포 예시 블록을 그대로 써서 앱 직접 응답과 비교한다
   if (process.env.CADDY) await step("Caddy 를 거친 응답이 앱 직접 응답과 같음", async () => {
     const log = path.join(tmp, "caddy.log");
-    const block = fs.readFileSync(path.join(root, "deploy/caddy/haegum.caddy"), "utf8").replace("haegum.nuni.co.kr {", "http://localhost:3190 {").replace("haegum:3180", "127.0.0.1:3180").replace("log {", `log {\n\t\toutput file ${log}`);
+    const block = fs.readFileSync(path.join(root, "deploy/caddy/haegum.caddy"), "utf8").replace("haegum.nuni.co.kr {", "http://localhost:3190 {").replace("haegum:3180", `127.0.0.1:${port}`).replace("log {", `log {\n\t\toutput file ${log}`);
     fs.writeFileSync(path.join(tmp, "Caddyfile"), `{\n\tadmin off\n}\n${block}`);
     const proxy = start(process.env.CADDY, ["run", "--config", path.join(tmp, "Caddyfile"), "--adapter", "caddyfile"]);
     const via = "http://localhost:3190";

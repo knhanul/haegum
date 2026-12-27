@@ -73,7 +73,7 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
       <header className="bench-top">
         <Link className="iconbtn text-xl" aria-label="돌아가기" to={doc.piece_id ? `/pieces/${doc.piece_id}#jeonggan` : "/scores"}>←</Link>
         <input className="min-w-0 flex-1 rounded-lg px-2 py-1 text-lg font-bold hover:bg-tint" aria-label="정간보 이름" value={name} onChange={(e) => setName(e.target.value)} />
-        <span className="text-sm text-muted" role="status">{{ saved: "저장됨", saving: "저장 중", dirty: "", failed: "저장 못함" }[state]}</span>{state === "failed" && <button className="btn btn-small" onClick={() => void save()}>다시 저장</button>}
+        <span className="text-sm text-muted max-sm:sr-only" role="status">{{ saved: "저장됨", saving: "저장 중", dirty: "", failed: "저장 못함" }[state]}</span>{state === "failed" && <button className="btn btn-small" onClick={() => void save()}>다시 저장</button>}
         <button className="iconbtn" aria-label="되돌리기" disabled={!past.current.length} onClick={() => undo(past.current, future.current)}><Icon name="undo" /></button>
         <button className="iconbtn" aria-label="다시 하기" disabled={!future.current.length} onClick={() => undo(future.current, past.current)}><Icon name="redo" /></button>
         <button className="btn btn-small" onClick={() => setSetup(true)}>설정</button>

@@ -119,10 +119,10 @@ function Shell() {
     <>
       <header className="sticky top-[var(--band,0px)] z-20 border-b border-line bg-white">
         <div className="mx-auto flex h-[52px] max-w-[1080px] items-center gap-1 px-2 sm:gap-3 sm:px-6">
-          <NavLink to="/" aria-label="누니 뮤직 홈" className="flex-none p-1.5"><img src="/favicon.svg" alt="" width="28" height="28" /></NavLink>
+          <NavLink to="/" aria-label="누니 뮤직 홈" className="hidden flex-none p-1.5 sm:block"><img src="/favicon.svg" alt="" width="28" height="28" /></NavLink>
           <nav className="flex min-w-0 flex-1 overflow-x-auto">
             {menu.map(([to, label]) => (
-              <NavLink key={to} to={to} end={to === "/"} className="flex h-[52px] flex-none items-center px-2 font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current=page]:text-blue-dark sm:px-3">{label}</NavLink>
+              <NavLink key={to} to={to} end={to === "/"} className="flex h-[52px] flex-none items-center px-2 text-[15px] font-semibold whitespace-nowrap sm:text-base text-muted hover:text-ink aria-[current=page]:text-blue-dark sm:px-3">{label}</NavLink>
             ))}
           </nav>
           <NavLink to="/settings" aria-label="설정" title="설정" className="iconbtn flex-none text-muted aria-[current=page]:text-blue-dark"><Icon name="gear" /></NavLink>

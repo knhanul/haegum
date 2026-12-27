@@ -71,7 +71,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await shot(p, "24-piece");
   });
 
-  const sounds = () => p.evaluate(() => window.__sounds.map((s) => ({ ...s })));
+  const sounds = () => p.evaluate(() => window.__sounds.filter((s) => s.end === null || s.end > s.when + 0.005).map((s) => ({ ...s }))); // 거둔 예약은 뺀다
   const clear = () => p.evaluate(() => { window.__sounds.length = 0; });
   const loud = async (ms = 600) => { let m = 0; for (const end = Date.now() + ms; Date.now() < end; ) { m = Math.max(m, await p.evaluate(() => window.__rms())); await sleep(40); } return m; };
 
@@ -176,5 +176,241 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await go("/");
     await sleep(200);
     assert.equal(await p.evaluate(() => window.__mic.open), 0);
+  });
+
+  await step("녹음 저장, 서버 거절 때 기기에 남고 다시 올리기, 같은 자리 비교", async () => {
+    const take = async () => { await btn("연습 시작").click(); await until(() => p.getByRole("dialog", { name: "연습 결과" }).count(), "끝", 20000); };
+    await plan({ mode: "alone", rounds: 1, bpm: 140, countIn: 1, click: false, record: "last" });
+    await ready("?from=5&to=6");
+    await p.evaluate(() => { const f = () => { window.__mic.set?.(440 + 12 * Math.sin(performance.now() / 1000 * 2 * Math.PI * 5)); setTimeout(f, 10); }; f(); });
+    await take();
+    await p.getByRole("link", { name: "들어 보기" }).waitFor();
+    await plan({ mode: "alone", rounds: 1, bpm: 200, countIn: 1, click: false, record: "last" });
+    await ready("?from=5&to=6");
+    await p.evaluate(() => { const f = () => { window.__mic.set?.(466); setTimeout(f, 50); }; f(); });
+    await p.route("**/api/v1/files?kind=recording*", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":{"code":"files_offline","message":"저장소가 끊겼습니다."}}' }));
+    await take();
+    await p.getByText("녹음은 이 기기에 남아 있습니다").waitFor();
+    assert.equal((await get("/recordings")).length, 1);
+    await p.unroute("**/api/v1/files?kind=recording*");
+    await go("/journal?tab=recordings");
+    await btn("다시 올리기").click();
+    await until(async () => (await get("/recordings")).length === 2, "다시 올림");
+    await sleep(300);
+    await shot(p, "30-recordings");
+    const [b, a] = await get("/recordings");
+    assert(a.range.marks.length && b.range.marks.length, "악보 자리");
+    await go(`/recordings/${a.id}`);
+    await until(async () => ((await p.getByTestId("curve-a").getAttribute("d")) ?? "").length > 200, "음정 곡선");
+    await btn("다른 녹음과 비교").click();
+    await p.locator("label", { hasText: "다른 녹음" }).locator("select").selectOption({ index: 1 });
+    await p.getByText("악보의 같은 자리에 맞췄습니다").waitFor();
+    await until(async () => ((await p.getByTestId("curve-b").getAttribute("d")) ?? "").length > 100, "비교 곡선");
+    assert.match(await p.locator("table").innerText(), /1초에 (4\.9|5|5\.1)번/);
+    await btn("내 녹음").click();
+    assert((await loud(700)) > 0.01, "녹음 소리");
+    await btn("같은 자리에서 바꿔 듣기").click();
+    await sleep(300);
+    await shot(p, "31-compare");
+    // 강사 영상과 비교
+    const l = lessons.find((x) => x.lesson_no === 1 && x.course_title === "중급");
+    await btn("강사 영상과 비교").click();
+    await p.getByLabel("강의", { exact: true }).selectOption(l.id);
+    await p.getByLabel("강사 시작 시각").fill("0:05");
+    await p.getByLabel("강사 끝 시각").fill("0:08");
+    await btn("이 구간").click();
+    await btn("강사").click();
+    await until(async () => ((await p.getByTestId("curve-b").getAttribute("d")) ?? "").length > 100, "강사 음정", 12000);
+    await shot(p, "32-lesson-compare");
+  });
+
+  await step("기초연습: 조율, 운궁, 음계, 청음, 메트로놈, 기준음, 장단", async () => {
+    await go("/basics?tab=tune");
+    await btn("마이크 켜기").click();
+    const outer = 440 * 2 ** ((63 - 69) / 12), inner = 440 * 2 ** ((56 - 69) / 12);
+    await p.evaluate((hz) => window.__mic.set(hz), inner);
+    await until(async () => parseFloat((await p.getByTestId("tune-hold").innerText()).replace(/[^\d.]/g, "")) > 1, "안줄 유지");
+    assert.equal(await p.getByTestId("pitch-word").innerText(), "맞음");
+    await p.getByRole("button", { name: /^바깥줄/ }).first().click();
+    await p.evaluate((hz) => window.__mic.set(hz), outer * 2 ** (25 / 1200));
+    await until(async () => (await p.getByTestId("pitch-word").innerText()) === "높음", "높음");
+    await sleep(400);
+    await shot(p, "33-tune");
+    await go("/basics?tab=bow");
+    await clear();
+    await btn("운궁 시작").click();
+    await sleep(3500);
+    await shot(p, "34-bow");
+    assert((await sounds()).length > 2);
+    await btn("멈춤").click();
+    await go("/basics?tab=scale");
+    await btn("마이크 켜기").click();
+    await btn("연습 시작").click();
+    const card = p.locator("section.card");
+    for (const n of [70, 72, 74]) { await until(async () => (await card.innerText()).includes(`${[70, 72, 74].indexOf(n) + 1}/`), "음 " + n, 6000); await sleep(1000); await p.evaluate((hz) => window.__mic.set(hz), 440 * 2 ** ((n - 69) / 12)); }
+    await until(async () => /4\/\d+/.test(await card.innerText()), "넷째 음", 6000);
+    await sleep(300);
+    await shot(p, "35-scale");
+    await p.evaluate(() => window.__mic.set(0));
+    await go("/basics?tab=ear");
+    await btn("문제 듣기").click();
+    await until(async () => (await sounds()).filter((s) => s.len > 2).length >= 3, "문제 음");
+    await btn("답 보기").click();
+    await shot(p, "36-ear");
+    await go("/basics?tab=metronome");
+    await clear();
+    await btn("두드려 맞추기").waitFor();
+    await btn("메트로놈 켜기").click();
+    await sleep(2500);
+    const at = [...new Set((await sounds()).map((s) => +s.when.toFixed(3)))].sort((a, b) => a - b), d = at.slice(1).map((t, i) => t - at[i]).filter((x) => x > 0.05), want = 60 / Number((await p.getByTestId("metro-bpm").innerText()).replace(/\D/g, ""));
+    assert(d.length >= 2 && d.every((x) => Math.abs(x - want) < 0.003), `박 간격 ${d} / ${want}`);
+    await shot(p, "37-metronome");
+    await p.getByLabel("빠르기", { exact: true }).fill("150");
+    await sleep(300); await clear(); await sleep(1600);
+    const t2 = [...new Set((await sounds()).map((s) => +s.when.toFixed(3)))].sort((a, b) => a - b), d2 = t2.slice(1).map((t, i) => t - t2[i]);
+    assert(d2.length >= 2 && d2.every((x) => Math.abs(x - 0.4) < 0.003), `바꾼 박 ${d2}`);
+    await go("/basics?tab=piano");
+    await clear();
+    await p.getByRole("button", { name: "A4", exact: true }).click();
+    assert((await loud(500)) > 0.01);
+    await shot(p, "38-piano");
+    await go("/basics?tab=jangdan");
+    await btn("장단 듣기").click();
+    assert((await loud(1500)) > 0.01, "장구 소리");
+    await shot(p, "39-jangdan");
+    await btn("멈춤").click();
+    await btn("고쳐서 내 장단으로").click();
+    await p.getByLabel("장단 이름").fill("내 굿거리");
+    await p.getByRole("button", { name: /^2번째/ }).click();
+    await btn("저장").click();
+    await p.getByRole("button", { name: "내 굿거리" }).waitFor();
+  });
+
+  await step("정간보: 옮기기, 고치기, 되돌리기, 자동 저장, 연습", async () => {
+    await plan({ countIn: 2 });
+    await go(`/pieces/${piece}`);
+    await btn("오선보에서 옮기기").click();
+    await p.waitForURL(/\/jeonggan\//);
+    const id = p.url().split("/").pop();
+    await p.getByLabel("정간 내용").waitFor();
+    await sleep(300);
+    await shot(p, "40-jeonggan");
+    await btn("뒤에 각 넣기").click();
+    await p.getByLabel("정간 내용").fill("황 태/중");
+    await p.getByLabel("정간 내용").press("Enter");
+    await until(async () => JSON.stringify((await get(`/docs/${id}`)).data).includes('"orn"') || (await get(`/docs/${id}`)).version >= 2, "자동 저장");
+    await p.getByText("저장됨").waitFor();
+    // 다른 화면이 먼저 고친 경우에도 앞의 내용이 기록에 남는다
+    const cur = await get(`/docs/${id}`);
+    await send("PUT", `/docs/${id}`, { kind: "jeonggan", name: "다른 화면", data: cur.data, base_version: cur.version });
+    await p.getByLabel("정간 내용").fill("임");
+    await p.getByLabel("정간 내용").press("Enter");
+    await p.getByText("다른 화면에서 고친 내용이 있었습니다").waitFor();
+    assert((await get(`/docs/${id}/history`)).length >= 2);
+    await p.getByRole("link", { name: "연습", exact: true }).click();
+    await clear();
+    await btn("연습 시작").click();
+    await until(async () => (await sounds()).some((s) => s.len > 2), "정간보 소리");
+    await sleep(3500);
+    await shot(p, "41-jeonggan-play");
+  });
+
+  await step("교정: 고치고 되돌리고 새 판으로 저장", async () => {
+    await go(`/edit/${score.id}`);
+    await p.locator(".sheet-svg g.note").nth(3).waitFor({ timeout: 20000 });
+    await p.locator(".sheet-svg g.note .notehead").nth(3).click();
+    await btn("한 칸 위").click();
+    await btn("옥타브 위").click();
+    await btn("되돌리기").click();
+    await p.waitForTimeout(400);
+    await shot(p, "42-edit");
+    await btn("저장").click();
+    await p.getByText("2판으로 저장했습니다").waitFor();
+    const v = await get(`/scores/${score.id}/versions`);
+    assert.equal(v.length, 2);
+    assert(v.find((x) => x.no === 2).current);
+    score = (await get(`/pieces/${piece}`)).scores[0];
+  });
+
+  await step("강의에서 악보로, 악보에서 강의로 같은 시각에 돌아옴", async () => {
+    const l = lessons.find((x) => x.lesson_no === 1 && x.course_title === "중급");
+    await go(`/learn/${l.id}?t=100000`);
+    await p.getByRole("tab", { name: "연습", exact: true }).click();
+    await p.getByRole("button", { name: "지금 시각을 악보와 잇기" }).click();
+    const m = p.getByRole("dialog", { name: "강의와 악보 잇기" });
+    await m.locator("label", { hasText: /^곡/ }).locator("select").selectOption(piece);
+    await m.locator("label", { hasText: /^악보/ }).locator("select").selectOption(score.id);
+    await m.getByLabel("끝 시각").fill("1:50");
+    await m.getByLabel("이름").fill("둘째 마디 시범");
+    await m.getByRole("button", { name: "저장" }).click();
+    await p.getByText("둘째 마디 시범").waitFor();
+    await sleep(500);
+    await shot(p, "43-learn-links");
+    await p.locator("li", { hasText: "둘째 마디 시범" }).getByRole("link", { name: "이 악보로 연습" }).click();
+    await p.waitForURL(/\/practice\//);
+    await p.locator(".sheet-svg g.note").first().waitFor({ timeout: 20000 });
+    await btn("돌아가기").click();
+    await p.waitForURL(/\/learn\//);
+    await until(async () => Math.abs((await p.locator("video").evaluate((v) => v.currentTime)) - 100) < 2, "같은 시각");
+    await go(`/practice/${score.id}?tab=lesson`);
+    await p.locator(".bench-panel").getByText("둘째 마디 시범").click();
+    await p.waitForURL(/\/learn\//);
+    await until(() => p.locator("video").evaluate((v) => v.readyState > 1 && v.currentTime >= 99), "영상");
+    await p.getByText("1:40부터 1:50까지 반복 중").waitFor();
+    await p.getByRole("link", { name: "연습으로" }).click();
+    await p.waitForURL(new RegExp(`/practice/${score.id}`));
+  });
+
+  await step("루틴, 홈의 이어서 연습, 일지", async () => {
+    await go("/");
+    await p.getByRole("link", { name: "이어서 연습" }).waitFor();
+    await sleep(300);
+    await shot(p, "44-home");
+    await btn("30분 루틴 시작").click();
+    await p.waitForURL(/tab=tune/);
+    await p.locator(".band").waitFor();
+    await sleep(300);
+    await shot(p, "45-routine");
+    await p.getByRole("button", { name: /^다음:/ }).click();
+    await p.waitForURL(/tab=bow/);
+    await btn("루틴 그만두기").click();
+    await go("/journal");
+    await sleep(500);
+    await shot(p, "46-journal");
+    assert.notEqual(await p.getByTestId("practice-total").innerText(), "0분");
+  });
+
+  await step("설정: 단축키 바꾸기, 휴지통에서 되살리기", async () => {
+    await go("/settings?tab=keys");
+    const row = p.locator("li", { hasText: "재생, 일시정지" });
+    await row.getByRole("button").click();
+    await p.keyboard.press("KeyP");
+    assert.equal(await row.getByRole("button").innerText(), "P");
+    await btn("처음 값으로").click();
+    const r = (await get("/recordings"))[0];
+    await send("DELETE", `/recordings/${r.id}`);
+    await go("/settings?tab=trash");
+    await btn("되살리기").click();
+    await until(async () => (await get("/recordings")).length === 2, "되살림");
+    for (const t of ["sound", "haegum", "convert"]) { await go(`/settings?tab=${t}`); await sleep(300); await shot(p, `47-settings-${t}`); }
+  });
+
+  await step("휴대전화와 태블릿에서 연습 화면이 넘치지 않음", async () => {
+    const m = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, storageState: await p.context().storageState() });
+    const jg = (await get("/docs?kind=jeonggan"))[0].id, rec = (await get("/recordings"))[0].id;
+    const bad = [];
+    for (const [w, h] of [[390, 844], [844, 390], [820, 1180], [360, 640]]) {
+      await m.setViewportSize({ width: w, height: h });
+      for (const [n, u] of [["practice", `/practice/${score.id}`], ["jeonggan", `/jeonggan/${jg}`], ["edit", `/edit/${score.id}`], ["piece", `/pieces/${piece}`], ["home", "/"], ["library", "/scores"], ["upload", "/scores/new"], ["sound", "/settings"], ["haegum", "/settings?tab=haegum"], ["jgplay", `/jeonggan/${jg}/practice`], ["recording", `/recordings/${rec}`], ["journal", "/journal"], ...["tune", "bow", "scale", "ear", "metronome", "piano", "jangdan"].map((t) => [t, `/basics?tab=${t}`])]) {
+        await m.goto(origin + u);
+        await m.locator("main, .bench").first().waitFor();
+        if (["practice", "edit"].includes(n)) await m.locator(".sheet-svg svg").first().waitFor({ timeout: 20000 }); else { await until(async () => !(await m.getByText("불러오는 중입니다").count()), "불러오기"); await sleep(120); }
+        const over = await m.evaluate((w) => Math.max(document.documentElement.scrollWidth, innerWidth) - w, w); // 넘치면 휴대전화는 화면을 줄여 보인다
+        if (over > 0) bad.push(`${w}x${h} ${n} 가로 넘침 ${over}`);
+        await shot(m, `50-${w}x${h}-${n}`);
+      }
+    }
+    await m.context().close();
+    assert.deepEqual(bad, []);
   });
 };

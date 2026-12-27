@@ -26,7 +26,7 @@ export default function BasicsPage() {
   const [params, setParams] = useSearchParams(), tab = (tabs.some(([k]) => k === params.get("tab")) ? params.get("tab") : "tune") as Tab;
   return (
     <Page title="기초연습">
-      <div className="mb-6 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams((p) => { p.set("tab", k); return p; }, { replace: true })}>{n}</button>)}</div>
+      <div className="mb-6 flex gap-2 overflow-x-auto pb-1" role="tablist" ref={(e) => { const a = e?.querySelector<HTMLElement>("[aria-selected=true]"); if (e && a) e.scrollLeft = a.offsetLeft - e.offsetLeft - 40; }}>{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams((p) => { p.set("tab", k); return p; }, { replace: true })}>{n}</button>)}</div>
       {tab === "tune" && <Tuning />}{tab === "bow" && <BowTrainer />}{tab === "scale" && <ScaleTrainer />}{tab === "ear" && <EarTrainer />}{tab === "metronome" && <MetronomeTool />}{tab === "piano" && <PianoTool />}{tab === "jangdan" && <JangdanTool />}
     </Page>
   );
@@ -78,7 +78,7 @@ function Tuning() {
   const cents = f?.hz ? 1200 * Math.log2(f.hz / hz) : null, gap = s.outer - s.inner, both = got.in !== undefined && got.out !== undefined ? got.out - got.in : null;
   const save = (inner: number, outer: number) => { setPrefs({ setup: { ...s, inner, outer } }); setGot({}); };
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+    <div className="grid items-start gap-6 [&>*]:min-w-0 lg:grid-cols-[1.3fr_1fr]">
       <section className="card grid content-start gap-4">
         <div className="grid grid-cols-2 gap-2">{([["in", s.inner, "안줄"], ["out", s.outer, "바깥줄"]] as const).map(([k, m, n]) => <button key={k} aria-pressed={target === k} className="rounded-2xl border-2 border-line p-4 text-left aria-pressed:border-blue aria-pressed:bg-blue-soft" onClick={() => setTarget(k)}><span className="block font-semibold">{n}</span><span className="block text-3xl font-bold">{noteName(m)}</span><span className="text-sm text-muted">{(pf.a4 * 2 ** ((m - 69) / 12)).toFixed(1)}Hz · {nameOf(m, "yul", pf.hwang)}</span>{got[k] !== undefined && <span className={`mt-1 block text-sm font-semibold ${Math.abs(got[k]!) <= pf.tolerance ? "text-[#0b6b40]" : "text-loop"}`}>{got[k]! > 0 ? "+" : ""}{got[k]!.toFixed(0)}센트{Math.abs(got[k]!) <= pf.tolerance ? " 맞음" : ""}</span>}</button>)}</div>
         <PitchMeter hz={f?.hz ?? 0} cents={mic.active ? cents : null} midi={midi} tolerance={pf.tolerance} />
@@ -110,7 +110,7 @@ function BowTrainer() {
   const set = (v: Partial<Bowing>) => setB({ ...b, ...v });
   const bowX = d ? (d.dir === "pull" ? x : 1 - x) : 0.5, W = 600;
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+    <div className="grid items-start gap-6 [&>*]:min-w-0 lg:grid-cols-[1.4fr_1fr]">
       <section className="card grid content-start gap-4">
         <div className="text-center" role="status" aria-live="polite">
           <p className="text-4xl font-bold">{p?.kind === "count" ? "예비 박" : d ? word(d.dir) : word(b.first)} <span className="text-2xl">{d ? str[d.string] : str[b.string === "alt" ? "in" : b.string]}</span></p>
@@ -118,11 +118,11 @@ function BowTrainer() {
         </div>
         <svg viewBox={`0 0 ${W} 190`} className="block h-auto w-full" role="img" aria-label="활의 위치와 세기 목표">
           <path d={Array.from({ length: 41 }, (_, i) => `${i ? "L" : "M"}${(i / 40) * W},${110 - dynamicAt(b.shape, d?.dir === "push" ? 1 - i / 40 : i / 40) * 100}`).join(" ") + ` L${W},110 L0,110 Z`} fill="#e2edff" stroke="#026ef8" strokeWidth="2" />
-          <text x="6" y="16" fontSize="13" fill="#55627d">세게</text><text x="6" y="104" fontSize="13" fill="#55627d">여리게</text>
+          <text x="6" y="20" fontSize="19" fill="#55627d">세게</text><text x="6" y="104" fontSize="19" fill="#55627d">여리게</text>
           <line x1="0" x2={W} y1="140" y2="140" stroke="#0d1b3d" strokeWidth="5" strokeLinecap="round" />
           {Array.from({ length: Math.max(1, b.beats) + 1 }, (_, i) => <line key={i} x1={(i / Math.max(1, b.beats)) * W} x2={(i / Math.max(1, b.beats)) * W} y1="132" y2="148" stroke="#8b96ab" />)}
           <g transform={`translate(${Math.min(W - 12, Math.max(12, bowX * W))},0)`}><line y1="0" y2="152" stroke="#d9480f" strokeWidth="3" /><circle cy="140" r="12" fill="#d9480f" /></g>
-          <text x="0" y="176" fontSize="14" fill="#55627d">왼쪽 (활 손잡이 쪽)</text><text x={W} y="176" textAnchor="end" fontSize="14" fill="#55627d">오른쪽 (활 끝)</text>
+          <text x="0" y="176" fontSize="19" fill="#55627d">왼쪽 (활 손잡이 쪽)</text><text x={W} y="176" textAnchor="end" fontSize="19" fill="#55627d">오른쪽 (활 끝)</text>
         </svg>
         <PlayBar st={st} start={start} label="운궁 시작" />
         <p className="text-sm text-muted">당기기는 왼쪽에서 오른쪽으로, 밀기는 오른쪽에서 왼쪽으로 가는 활입니다. 화면은 순서를 안내할 뿐, 실제 활 방향이나 자세를 마이크로 재지 않습니다. 정확한 자세는 선생님과 확인하세요.</p>
@@ -171,7 +171,7 @@ function ScaleTrainer() {
   const cents = show && target !== null ? 1200 * Math.log2(show / (pf.a4 * 2 ** ((target - 69) / 12))) : null, list = target !== null ? fingerings(target, pf.setup) : [];
   const saveOwn = async () => { const steps = [...new Set((mine ?? "").split(/[\s,]+/).filter(Boolean).map(Number))].filter((x) => Number.isInteger(x) && x >= 0 && x < 12).sort((a, b) => a - b); if (steps.length < 2) return; const d = await api<Doc>("POST", "/docs", { kind: "scale", name: `내 음계 ${steps.join("·")}`, data: { name: "", steps } }); own.reload(); setSid(d.id); setMine(null); };
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+    <div className="grid items-start gap-6 [&>*]:min-w-0 lg:grid-cols-[1fr_1.1fr]">
       <section className="grid content-start gap-4">
         <div><p className="mb-1 font-medium">음계</p><Chips label="음계" options={all.map((s) => [s.id, s.name] as const)} value={sid} onChange={(id) => { setSid(id); setRoot(defaultRoot(all.find((x) => x.id === id)!)); if (["pyeong", "gyemyeon", "yul"].includes(id)) setStyle("yul"); setI(-1); }} />
           {mine === null ? <button className="mt-2 text-sm font-semibold text-blue-dark underline" onClick={() => setMine("0 2 4 7 9")}>내 음계 만들기</button> : <span className="mt-2 flex gap-2"><input className="field field-small" aria-label="반음 간격" value={mine} onChange={(e) => setMine(e.target.value)} /><button className="btn btn-small" onClick={() => void saveOwn()}>저장</button></span>}{mine !== null && <p className="text-sm text-muted">첫 음에서 몇 반음 위인지 적습니다. 예: 0 2 4 7 9</p>}</div>
@@ -234,18 +234,18 @@ function MetronomeTool() {
   useWakeLock(st.state === "playing");
   const set = (v: Partial<Metronome>) => { const n = { ...m, ...v }; setM(n); localStorage.setItem("haegum.metronome", JSON.stringify(n)); };
   useEffect(() => { if (st.state === "idle") { setBeat(-1); return; } let id = requestAnimationFrame(function f() { const p = st.t.position(); if (p) setBeat(p.phase.kind === "count" ? Math.floor(p.t / (60 / p.phase.bpm)) : Math.floor((p.t / p.phase.dur) * live.current.beats + 1e-6)); id = requestAnimationFrame(f); }); return () => cancelAnimationFrame(id); }, [st.state, st.t]);
-  // 켠 채로 숫자를 바꾸면 다음 박부터 바로 빨라지거나 느려진다
-  const setBpm = (bpm: number) => { const v = Math.min(300, Math.max(20, Math.round(bpm))); set({ bpm: v }); if (st.state !== "idle" && st.phase) { st.t.setRate(v / st.phase.bpm); } };
-  useEffect(() => { if (st.phase && st.t.rate !== 1) st.t.setRate(1 * (m.ramp > 0 ? 1 : m.bpm / st.phase.bpm)); }, [st.phase]);
-  const start = () => { setDone(false); st.t.setRate(1); void st.start(metronomePhases(() => live.current)); };
+  // 켠 채로 숫자를 바꾸면 바로 빨라지거나 느려진다. 마디는 시작할 때의 빠르기로 만들고 배율만 바꿔 박이 겹치지 않는다
+  const base = useRef(m.bpm);
+  const setBpm = (bpm: number) => { const v = Math.min(300, Math.max(20, Math.round(bpm))); set({ bpm: v }); if (st.state !== "idle" && st.phase) st.t.setRate(v / st.phase.bpm); };
+  const start = () => { setDone(false); base.current = m.bpm; st.t.setRate(1); void st.start(metronomePhases(() => ({ ...live.current, bpm: base.current, target: live.current.target / st.t.rate }))); };
   const silent = (st.phase?.data as { silent?: boolean } | undefined)?.silent;
   useKeys(pf.keys, { play: () => (st.state === "playing" ? st.pause() : st.state === "paused" ? void st.resume() : start()), stop: st.stop, slower: () => setBpm(m.bpm - 1), faster: () => setBpm(m.bpm + 1) });
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+    <div className="grid items-start gap-6 [&>*]:min-w-0 lg:grid-cols-[1.2fr_1fr]">
       <section className="card grid content-start gap-5 text-center">
         <p className="text-7xl font-bold tabular-nums" data-testid="metro-bpm">{st.phase && st.state !== "idle" ? Math.round(st.phase.bpm * st.t.rate) : m.bpm}<span className="ml-1 text-xl font-medium text-muted">BPM</span></p>
         <input type="range" min={20} max={240} value={Math.min(240, m.bpm)} aria-label="빠르기" className="h-10 w-full accent-blue" onChange={(e) => setBpm(Number(e.target.value))} />
-        <div className="flex justify-center gap-2">{[-5, -1, 1, 5].map((d) => <button key={d} className="btn" onClick={() => setBpm(m.bpm + d)}>{d > 0 ? "+" : "−"}{Math.abs(d)}</button>)}<button className="btn" onPointerDown={(e) => { const v = tap.current.hit(e.timeStamp); if (v) setBpm(v); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.repeat) { const v = tap.current.hit(e.timeStamp); if (v) setBpm(v); } }}>두드려 맞추기</button></div>
+        <div className="flex flex-wrap justify-center gap-2">{[-5, -1, 1, 5].map((d) => <button key={d} className="btn" onClick={() => setBpm(m.bpm + d)}>{d > 0 ? "+" : "−"}{Math.abs(d)}</button>)}<button className="btn" onPointerDown={(e) => { const v = tap.current.hit(e.timeStamp); if (v) setBpm(v); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.repeat) { const v = tap.current.hit(e.timeStamp); if (v) setBpm(v); } }}>두드려 맞추기</button></div>
         {m.visual && <div className="flex flex-wrap justify-center gap-2" aria-label="박">{Array.from({ length: m.beats }, (_, i) => <button key={i} aria-label={`${i + 1}박 ${["약", "중", "강", "소리 없음"][m.accents[i] ?? 0]}`} title="누르면 세기가 바뀝니다" className={`grid place-items-center rounded-full border-2 font-bold ${["size-9", "size-11", "size-13", "size-9 border-dashed"][m.accents[i] ?? 0]} ${beat === i && st.state === "playing" ? (i ? "border-blue bg-blue text-white" : "border-loop bg-loop text-white") : "border-[#aeb7c7]"} ${silent ? "opacity-50" : ""}`} onClick={() => set({ accents: m.accents.map((a, k) => (k === i ? (((a + 1) % 4) as Accent) : a)) })}>{i + 1}</button>)}</div>}
         <p className="h-6 text-muted" role="status">{done ? "정한 시간이 끝났습니다." : silent ? "소리 없는 마디입니다. 속으로 박을 세세요." : st.phase?.kind === "count" ? "예비 박" : ""}</p>
         <div className="flex justify-center"><PlayBar st={st} start={start} label="메트로놈 켜기" /></div>
@@ -304,7 +304,7 @@ function JangdanTool() {
   const save = async () => { if (!edit) return; setErr(""); try { const { id: _, own: __, ...data } = edit; const old = all.find((x) => x.id === edit.id)?.doc; const body = { kind: "jangdan", name: edit.name.trim() || "내 장단", data: { ...data, id: "" } }; const d = old ? await api<Doc>("PUT", `/docs/${old.id}`, { ...body, base_version: old.version }) : await api<Doc>("POST", "/docs", body); own.reload(); setId(d.id); setEdit(null); } catch (e) { setErr((e as Error).message); } };
   const cycle = (i: number) => { if (!edit) return; const cur = edit.strokes.find((s) => s.at === i), next = cur ? hits[hits.indexOf(cur.hit) + 1] : hits[0]; setEdit({ ...edit, strokes: [...edit.strokes.filter((s) => s.at !== i), ...(next ? [{ at: i, hit: next, say: next === "더러" ? "더러러러" : next, acc: cur?.acc ?? i === 0 }] : [])].sort((a, b) => a.at - b.at) }); };
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+    <div className="grid items-start gap-6 [&>*]:min-w-0 lg:grid-cols-[1.4fr_1fr]">
       <section className="card grid content-start gap-4">
         <Chips label="장단" options={all.map((x) => [x.id, x.name] as const)} value={j.id} onChange={(k) => { st.stop(); setEdit(null); setId(k); set({ bpm: all.find((x) => x.id === k)!.bpm }); }} />
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-2xl">{edit ? <input className="field" aria-label="장단 이름" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /> : j.name}</h2><span className="text-muted">{shown.meter} · {shown.groups.join("+")}</span></div>
