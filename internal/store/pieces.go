@@ -138,6 +138,11 @@ func (d *DB) fillScore(ctx context.Context, userID string, s *Score) (err error)
 	return err
 }
 
+// TrashedScores 는 휴지통에 있는 내 악보다.
+func (d *DB) TrashedScores(ctx context.Context, userID string) ([]*Score, error) {
+	return queryAll(ctx, d, scanScore, scoreSelect+` AND s.trashed_at IS NOT NULL ORDER BY s.trashed_at DESC`, userID)
+}
+
 func (d *DB) Score(ctx context.Context, userID, id string) (*Score, error) {
 	s, err := queryOne(ctx, d, scanScore, scoreSelect+` AND s.id = ?2`, userID, id)
 	if err != nil {

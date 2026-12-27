@@ -90,6 +90,10 @@ func (s *Server) routes(m *http.ServeMux) {
 		return done(w, s.db.SetPageCount(r.Context(), r.PathValue("id"), in.PageCount))
 	})
 	on("GET /scores", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		if r.URL.Query().Get("trashed") == "1" {
+			v, err := s.db.TrashedScores(r.Context(), uid)
+			return ok(w, v, err)
+		}
 		v, err := s.db.Scores(r.Context(), uid)
 		return ok(w, v, err)
 	})

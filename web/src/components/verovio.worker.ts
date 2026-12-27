@@ -9,7 +9,7 @@ addEventListener("message", async (e: MessageEvent<Req>) => {
   try {
     const tk = await get();
     if (q.op === "load") {
-      tk.setOptions({ scale: q.scale, pageWidth: q.width, pageHeight: q.height, adjustPageHeight: true, breaks: "auto", footer: "none", header: "none", svgViewBox: true, pageMarginTop: 60, pageMarginBottom: 40, pageMarginLeft: 40, pageMarginRight: 40, spacingSystem: 14 } as never);
+      tk.setOptions({ scale: q.scale, pageWidth: q.width, pageHeight: q.height, adjustPageHeight: true, breaks: "auto", footer: "none", header: "none", svgViewBox: true, pageMarginTop: 60, pageMarginBottom: 40, pageMarginLeft: 110, pageMarginRight: 40, spacingSystem: 14 } as never);
       if (!tk.loadData(q.xml)) throw new Error("악보를 그리지 못했습니다.");
       const pages = tk.getPageCount();
       postMessage({ id: q.id, pages, where: q.measures.map((m) => tk.getPageWithElement(m) as number), log: tk.getLog() });

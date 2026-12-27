@@ -53,8 +53,14 @@
   .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--color-ink); color: #fff; }
 }
 
+/* 오늘 루틴 띠. 켜져 있는 동안 모든 화면이 그만큼 내려간다 */
+body:has(.band) { --band: 44px; padding-top: 44px; }
+.band { position: fixed; inset: 0 0 auto; z-index: 45; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--color-ink); color: #fff; font-size: 14px; }
+.band button { min-height: 36px; padding: 0 10px; border-radius: 9px; font-weight: 600; background: rgb(255 255 255 / 14%); white-space: nowrap; }
+.band button:hover { background: rgb(255 255 255 / 26%); }
+
 /* ---- 학습 화면 ---- */
-.learn { --split: 55%; height: calc(100dvh - var(--bar, 52px)); display: grid; min-height: 0; }
+.learn { --split: 55%; height: calc(100dvh - var(--bar, 52px) - var(--band, 0px)); display: grid; min-height: 0; }
 .learn > * { min-width: 0; min-height: 0; }
 .stage { display: flex; flex-direction: column; background: #fff; }
 .screen { position: relative; flex: 1; min-height: 0; background: #0b0f1a; display: grid; place-items: center; overflow: hidden; }
@@ -98,7 +104,7 @@
 /* 세로로 짧은 화면: 영상을 고정하지 않고 화면 전체를 밀어 올려 악보 자리를 만든다 */
 @media (max-width: 899px) and (orientation: portrait) and (max-height: 700px) {
   .learn[data-layout="split"] { height: auto; grid-template-rows: auto auto; }
-  .learn[data-layout="split"] .panel { height: calc(100dvh - var(--bar, 52px)); }
+  .learn[data-layout="split"] .panel { height: calc(100dvh - var(--bar, 52px) - var(--band, 0px)); }
 }
 .learn.expanded .panel { position: fixed; inset: 0; z-index: 40; border: 0; padding-bottom: env(safe-area-inset-bottom); }
 
@@ -119,6 +125,7 @@
 .sheet-svg svg { display: block; width: 100%; height: auto; overflow: visible; }
 .sheet-svg g.note, .sheet-svg g.rest { cursor: pointer; }
 .sheet-svg g.page-margin { fill: currentColor; }
+.sheet-svg g.placeholder { visibility: hidden; }
 .sheet-svg path, .sheet-svg polyline { stroke: currentColor; }
 .sheet-svg path, .sheet-svg polyline, .sheet-svg ellipse, .sheet-svg polygon { stroke-linejoin: round; }
 .sheet-svg .lit, .sheet-svg .lit * { color: var(--color-blue); fill: var(--color-blue); stroke: var(--color-blue); }
@@ -132,7 +139,7 @@
 .fing.ring { border: 1.5px solid currentColor; border-radius: 50%; line-height: 16px; height: 19px; width: 19px; }
 
 /* ---- 통합 연습 화면 ---- */
-.bench { position: fixed; inset: 0; display: grid; grid-template: "top top" auto "sheet panel" minmax(0, 1fr) "bar bar" auto / minmax(0, 1fr) minmax(300px, 25%); background: #fff; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.bench { position: fixed; inset: var(--band, 0px) 0 0; display: grid; grid-template: "top top" auto "sheet panel" minmax(0, 1fr) "bar bar" auto / minmax(0, 1fr) minmax(300px, 25%); background: #fff; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .bench[data-panel="closed"] { grid-template-columns: minmax(0, 1fr) 0; }
 .bench[data-panel="closed"] .bench-panel { display: none; }
 .bench-top { grid-area: top; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 2px 8px; border-bottom: 1px solid var(--color-line); }

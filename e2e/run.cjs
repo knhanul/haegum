@@ -36,6 +36,7 @@ function video(to, seconds, title, size = "320x180", fps = 5) {
 
 let passed = 0;
 async function step(name, fn) {
+  if (process.env.STEP && passed >= 4 && !/등록/.test(name) && !new RegExp(process.env.STEP).test(name)) return; // 고치는 동안 일부만 돌린다
   const t = Date.now();
   await fn();
   passed++;
@@ -69,7 +70,7 @@ async function step(name, fn) {
     const c = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", ...opts });
     const p = await c.newPage();
     p.setDefaultTimeout(8000);
-    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("pageerror", (e) => { errors.push(e.message); if (process.env.ONLY) console.log("page:", e.stack.slice(0, 400)); });
     p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     return p;
   };
@@ -126,6 +127,9 @@ async function step(name, fn) {
     await until(async () => (await call(pc, "/api/v1/scores")).body.length === 2, "매핑 반영");
     await shot(pc, "04-settings");
   });
+
+  const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, get lessons() { return lessons; } };
+  if (process.env.ONLY === "practice") { await require("./practice.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
 
   await step("재생, 46분 끝 이동, 이동한 구간은 기록하지 않음", async () => {
     await pc.goto(`${origin}/learn/${lesson(1).id}`);
@@ -237,13 +241,13 @@ async function step(name, fn) {
   await step("휴대전화 세로·가로·작은 화면에서 넘침이 없음", async () => {
     for (const [w, h] of [[390, 844], [360, 640], [844, 390], [820, 1180]]) {
       await phone.setViewportSize({ width: w, height: h });
-      for (const url of [`/learn/${lesson(1).id}`, "/", "/lessons", "/scores", "/my", "/settings"]) {
+      for (const url of [`/learn/${lesson(1).id}`, "/", "/lessons", "/scores", "/my", "/journal", "/settings", "/settings?tab=library"]) {
         await phone.goto(origin + url);
         await phone.locator("main").waitFor();
         await sleep(url.startsWith("/learn") ? 1200 : 300);
         const over = await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         assert(over <= 0, `${w}x${h} ${url} 가로 넘침 ${over}`);
-        await shot(phone, `10-${w}x${h}${url.replace(/\/learn.*/, "-learn").replace("/", "-")}`);
+        await shot(phone, `10-${w}x${h}${url.replace(/\/learn.*/, "-learn").replace("/", "-").replace(/\W+/g, "-")}`);
       }
     }
     await phone.setViewportSize({ width: 390, height: 844 });
@@ -324,6 +328,8 @@ async function step(name, fn) {
     proxy.kill();
   });
 
+  await require("./practice.cjs")(kit);
+
   await step("서버를 다시 시작해도 로그인과 기록이 남고, 누니 ID 가 멈춰도 계속 봄", async () => {
     id.kill();
     server.kill();
@@ -341,6 +347,7 @@ async function step(name, fn) {
     await sleep(300);
     const other = await pc.context().newPage();
     await other.goto(`${origin}/learn/${lesson(2).id}`);
+    await pc.goto(`${origin}/settings?tab=account`);
     await pc.getByRole("button", { name: "로그아웃" }).click();
     await pc.waitForURL(/\/login/);
     assert.equal((await call(other, "/api/v1/courses")).status, 401);

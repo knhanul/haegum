@@ -28,7 +28,7 @@ const clicks = (list: Pulse[], from: number, to: number): Ev[] => list.filter((p
 
 export function countPhase(line: Timeline, beats: number, rate: number, bpm: number, round: number, rounds: number): Phase {
   const step = 60 / line.baseBpm;
-  return { kind: "count", label: "예비 박", round, rounds, rate, bpm, dur: beats * step, origin: 0, cursor: false, piano: 0, record: false, evs: Array.from({ length: beats }, (_, i) => ({ t: i * step, k: "click", acc: i === 0 ? 2 : 0 })) };
+  return { kind: "count", label: "예비 박", round, rounds, rate, bpm, dur: beats * step, origin: 0, cursor: false, piano: 0, record: false, line, evs: Array.from({ length: beats }, (_, i) => ({ t: i * step, k: "click", acc: i === 0 ? 2 : 0 })) };
 }
 
 function slice(line: Timeline, from: number, to: number, o: { kind: PhaseKind; label: string; round: number; rounds: number; rate: number; bpm: number; piano: number; click: boolean; cursor?: boolean; record?: boolean; parts: Record<number, number> }): Phase {

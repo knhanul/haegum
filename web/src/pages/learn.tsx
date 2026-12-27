@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, useGet } from "../lib/api";
 import { clock, duration } from "../lib/format";
 import { usePlayer } from "../lib/use-player";
-import type { Layout, Lesson, LessonDocument, Note } from "../lib/types";
+import type { Layout, Lesson, LessonDocument, Link as ScoreLink, Note } from "../lib/types";
 import { useSession } from "../app";
 import { Controls } from "../components/controls";
 import { lessonLabel } from "../components/lesson-row";
 import { NotesPanel } from "../components/notes";
 import { closePdf, PdfView } from "../components/pdf-view";
-import { Failed, Loading, Star, useTitle } from "../components/ui";
+import { Confirm, Failed, Loading, Star, useTitle } from "../components/ui";
+import { LinkModal } from "./piece";
 
 export default function Learn() {
   const { id } = useParams();
@@ -20,15 +21,19 @@ export default function Learn() {
 }
 
 const layouts: [Layout, string][] = [["split", "나란히"], ["video", "영상"], ["score", "악보"], ["score_only", "악보만"]];
-type Tab = "score" | "notes" | "list";
+type Tab = "score" | "practice" | "notes" | "list";
 
 function Study({ lesson }: { lesson: Lesson }) {
-  const { settings, saveSettings } = useSession();
+  const { settings, saveSettings } = useSession(), nav = useNavigate();
   const [params] = useSearchParams();
-  const t = params.get("t");
-  const p = usePlayer(lesson, t !== null && /^\d+$/.test(t) ? Number(t) : null, settings.default_rate);
+  const t = params.get("t"), e = params.get("e"), num = (v: string | null) => (v !== null && /^\d+$/.test(v) ? Number(v) : null);
+  // 연습 화면에서 온 경우에만 돌아갈 단추를 보인다. 이 사이트 안의 주소만 받는다
+  const from = params.get("practice"), practice = from && /^\/(practice|jeonggan|pieces)\/[\w-]+/.test(from) ? from : null;
+  const p = usePlayer(lesson, num(t), settings.default_rate, num(e), num(params.get("a")));
   const docs = useGet<LessonDocument[]>(`/lessons/${lesson.id}/documents`);
   const notes = useGet<Note[]>(`/lessons/${lesson.id}/notes`);
+  const links = useGet<ScoreLink[]>(`/lessons/${lesson.id}/links`);
+  const [link, setLink] = useState<Partial<ScoreLink> | null>(null), [drop, setDrop] = useState("");
   const siblings = useGet<Lesson[]>(`/courses/${lesson.course_id}/lessons`);
   const [layout, setLayoutState] = useState<Layout>(params.get("view") === "score" ? "score" : settings.layout);
   const [tab, setTab] = useState<Tab>("score");
@@ -117,6 +122,7 @@ function Study({ lesson }: { lesson: Lesson }) {
       <header className="learn-bar flex h-[52px] items-center gap-2 border-b border-line px-2">
         <Link to={`/lessons?course=${lesson.course_id}`} className="grid size-11 flex-none place-items-center rounded-xl text-xl hover:bg-tint" aria-label="강의 목록">←</Link>
         <h1 className="min-w-0 flex-1 truncate text-base">{lesson.title}</h1>
+        {practice && <Link className="btn btn-small btn-primary flex-none" to={practice}>연습으로</Link>}
         {status && <button className="btn btn-small badge-warn flex-none" onClick={p.save}>{status} · 다시</button>}
         <div className="hidden flex-none items-center gap-2 lg:flex">{go(prev, "이전 강의")}{go(next, "다음 강의")}</div>
         <div className="hidden flex-none rounded-xl bg-tint p-1 sm:flex" role="group" aria-label="화면 배치">
@@ -167,7 +173,7 @@ function Study({ lesson }: { lesson: Lesson }) {
           onPointerDown={drag} onDoubleClick={() => nudge(55)} onKeyDown={(e) => { if (e.key === "ArrowLeft") nudge(split - 2); if (e.key === "ArrowRight") nudge(split + 2); if (e.key === "Home") nudge(55); }} />
         <section ref={panel} className="panel" aria-label="교재와 메모">
           <div className="flex flex-none items-center gap-1 border-b border-line p-1.5" role="tablist">
-            {([["score", "악보"], ["notes", `메모${notes.data?.length ? ` ${notes.data.length}` : ""}`], ["list", "목록"]] as [Tab, string][]).map(([k, label]) => (
+            {([["score", "악보"], ["practice", "연습"], ["notes", `메모${notes.data?.length ? ` ${notes.data.length}` : ""}`], ["list", "목록"]] as [Tab, string][]).map(([k, label]) => (
               <button key={k} role="tab" id={`tab-${k}`} aria-controls={`panel-${k}`} aria-selected={tab === k} className="chip" onClick={() => setTab(k)}>{label}</button>
             ))}
             <span className="ml-auto lg:hidden"><CompleteButton done={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })} /></span>
@@ -185,6 +191,24 @@ function Study({ lesson }: { lesson: Lesson }) {
                 <div className="min-h-0 flex-1"><PdfView documentId={doc.document_id} pageCount={doc.page_count} page={page} onPage={setPage} start={doc.start_page} score={doc.score_page} expanded={expanded || full} onExpand={expand} /></div>
               </div>
             ))}
+            {tab === "practice" && (
+              <div className="grid gap-3 p-3">
+                <p className="text-sm text-muted">지금 보는 자리를 기억해 두고, 연습 화면에서 이 시각으로 돌아올 수 있습니다.</p>
+                {links.error && <Failed message={links.error} retry={links.reload} />}
+                <ul className="grid gap-2">{links.data?.map((l) => { const q = l.anchor.from !== undefined ? `from=${l.anchor.from}&to=${l.anchor.to ?? l.anchor.from}&` : ""; return (
+                  <li key={l.id} className="rounded-xl border border-line p-3">
+                    <b className="block">{l.label || l.piece_title}</b>
+                    <span className="text-sm text-muted">{[l.label && l.piece_title, l.start_ms !== null && `${clock(l.start_ms)}${l.end_ms !== null ? `~${clock(l.end_ms)}` : ""}`, l.anchor.from !== undefined && `${l.anchor.from + 1}~${(l.anchor.to ?? l.anchor.from) + 1}마디`].filter(Boolean).join(" · ")}</span>
+                    <span className="mt-2 flex flex-wrap gap-2">
+                      <Link className="btn btn-small btn-primary" to={l.score_id ? `/practice/${l.score_id}?${q}back=${encodeURIComponent(`/learn/${lesson.id}`)}` : `/pieces/${l.piece_id}`} onClick={(ev) => { if (!l.score_id || ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); void nav(`/practice/${l.score_id}?${q}back=${encodeURIComponent(`/learn/${lesson.id}?t=${p.now()}${p.loop.b !== null ? `&a=${Math.round(p.loop.a! * 1000)}&e=${Math.round(p.loop.b * 1000)}` : ""}`)}`); }}>이 악보로 연습</Link>
+                      {l.start_ms !== null && <button className="btn btn-small" onClick={() => p.range(l.start_ms! / 1000, l.end_ms === null ? null : l.end_ms / 1000)}>{l.end_ms !== null ? "구간 반복해 보기" : "이 시각 보기"}</button>}
+                      {l.own && <><button className="btn btn-small" onClick={() => setLink(l)}>고치기</button><button className="btn btn-small text-loop" onClick={() => setDrop(l.id)}>지우기</button></>}
+                    </span>
+                  </li>); })}</ul>
+                {links.data?.length === 0 && <p className="py-4 text-center text-muted">이 강의와 이은 악보가 없습니다.</p>}
+                <button className="btn" onClick={() => setLink({ lesson_id: lesson.id, start_ms: p.loop.a !== null ? Math.round(p.loop.a * 1000) : Math.round(p.now()), end_ms: p.loop.a !== null && p.loop.b !== null ? Math.round(p.loop.b * 1000) : null })}>{p.loop.b !== null ? "반복 구간을 악보와 잇기" : "지금 시각을 악보와 잇기"}</button>
+              </div>
+            )}
             {tab === "notes" && (notes.data
               ? <NotesPanel lessonId={lesson.id} notes={notes.data} setNotes={notes.set} at={noteAt} onStart={() => setNoteAt(p.now())} onDone={() => setNoteAt(null)} page={doc ? { lesson_document_id: doc.id, page_no: page } : null} seek={(ms) => p.seek(ms / 1000)} />
               : <div className="p-4">{notes.error ? <Failed message={notes.error} retry={notes.reload} /> : <Loading />}</div>)}
@@ -204,6 +228,8 @@ function Study({ lesson }: { lesson: Lesson }) {
           </div>
         </section>
       </main>
+      {link && <LinkModal link={link} onClose={() => setLink(null)} onSaved={() => { setLink(null); links.reload(); }} />}
+      {drop && <Confirm text="이 연결을 지울까요? 강의와 악보는 그대로 남습니다." yes="지우기" onYes={() => void api("DELETE", `/links/${drop}`).then(links.reload, () => {})} onClose={() => setDrop("")} />}
     </>
   );
 }

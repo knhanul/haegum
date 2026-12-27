@@ -87,7 +87,7 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
   const style = doc ? "gugak" : piece?.genre.includes("산조") || piece?.form.includes("산조") ? "gugak" : piece ? "song" : "basic";
   const b = useBench({
     line, plan: full, setPlan, view: sheet, accompany: acc, analyze: tab === "pitch" || full.record !== "none", title: `${title} ${rangeLabel}`, style,
-    log: { activity: "piece", piece_id: piece?.id ?? null, score_id: row?.id ?? null, mode: full.mode, range: { from: range.from, to: range.to, label: rangeLabel } },
+    log: { activity: doc ? "jeonggan" : "score", piece_id: piece?.id ?? null, score_id: row?.id ?? null, mode: full.mode, range: { from: range.from, to: range.to, label: rangeLabel } },
     rangeInfo: { from: range.from, to: range.to, label: rangeLabel }, measureOf: (nid) => score?.notes.find((n) => n.id === nid)?.measure,
   });
   const { stage } = b;

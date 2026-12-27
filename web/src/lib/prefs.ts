@@ -18,7 +18,7 @@ export const presets: Record<string, Preset> = {
 };
 export interface Prefs {
   a4: number; hwang: number; tolerance: number; hold: number; vibrato: number; volumes: Record<Bus, number>; click: ClickKind; keys: Partial<Record<Action, string>>;
-  setup: Setup; preset: string; show: Show[]; zoom: number; follow: boolean; weakScale: Record<number, number>; octave: number; last?: Record<string, unknown>;
+  setup: Setup; preset: string; show: Show[]; zoom: number; follow: boolean; weakScale: Record<number, number>; octave: number; routine?: { id: string; day: string; done: number[] };
 }
 export const defaults: Prefs = {
   a4: 440, hwang: 63, tolerance: 10, hold: 1.5, vibrato: 45, volumes: defaultVolumes, click: "click", keys: {}, setup: defaultSetup, preset: "basic", show: presets.basic.show, zoom: 1, follow: true, weakScale: {}, octave: 4,

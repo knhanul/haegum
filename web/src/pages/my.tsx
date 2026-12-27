@@ -1,29 +1,14 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { patchProgress, useGet } from "../lib/api";
 import { clock, duration, plain, when } from "../lib/format";
 import type { Lesson, Note } from "../lib/types";
 import { LessonRow } from "../components/lesson-row";
 import { NoteItem } from "../components/notes";
-import { Failed, Loading, Page } from "../components/ui";
+import { Failed, Loading } from "../components/ui";
 import { useFavorite } from "./lessons";
 
-export function My() {
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "progress";
-  return (
-    <Page title="내 학습">
-      <div className="mb-6 flex gap-2" role="tablist">
-        {[["progress", "진도"], ["favorite", "즐겨찾기"], ["notes", "메모"]].map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className="chip" onClick={() => setParams(k === "progress" ? {} : { tab: k }, { replace: true })}>{label}</button>
-        ))}
-      </div>
-      {tab === "notes" ? <Notes /> : <Studied favorite={tab === "favorite"} />}
-    </Page>
-  );
-}
-
-function Studied({ favorite }: { favorite: boolean }) {
+export function Studied({ favorite }: { favorite: boolean }) {
   const { data, error, reload, set } = useGet<Lesson[]>("/progress");
   const fav = useFavorite(data, set);
   const [failed, setFailed] = useState("");
@@ -65,7 +50,7 @@ function Studied({ favorite }: { favorite: boolean }) {
   );
 }
 
-function Notes() {
+export function Notes() {
   const { data, error, reload, set } = useGet<Note[]>("/notes");
   const [q, setQ] = useState("");
   if (error) return <Failed message={error} retry={reload} />;

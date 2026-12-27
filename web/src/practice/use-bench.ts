@@ -49,7 +49,7 @@ export function useBench(o: Opts) {
   const cur = useRef<{ p: Phase; at: number; clean: boolean } | null>(null);
   const taken = useRef<(NoteResult & { m?: number })[]>([]);
   const rec = useRef(new TakeRecorder());
-  const recMeta = useRef<{ at: number; marks: [number, number][]; bpm: number; manual: boolean } | null>(null);
+  const recMeta = useRef<{ at: number; marks: [number, number, number][]; bpm: number; manual: boolean } | null>(null);
   const done = useRef({ rounds: 0, bpm: 0, why: "" });
 
   const mic = useMic((list) => {
@@ -125,7 +125,7 @@ export function useBench(o: Opts) {
       if (p.record && !rec.current.active && ref.current && micOn.current) {
         if (rec.current.start()) { recMeta.current = { at: rec.current.startedAt, marks: [], bpm: p.bpm, manual: false }; setRecording(true); }
       } else if (!p.record && p.kind !== "demo" && recMeta.current && !recMeta.current.manual) void finishRec();
-      if (recMeta.current && p.cursor && p.kind !== "demo") recMeta.current.marks.push([Math.round((at - recMeta.current.at) * 1000) / 1000, Math.round(p.origin * 1000) / 1000]);
+      if (recMeta.current && p.cursor && p.kind !== "demo") recMeta.current.marks.push([Math.round((at - recMeta.current.at) * 1000) / 1000, Math.round(p.origin * 1000) / 1000, Math.round(p.rate * 1000) / 1000]);
     },
     end: () => { if (cur.current) finishRound(cur.current.p); wrapUp(true); },
     pause: () => { if (cur.current) cur.current.clean = false; },
@@ -150,7 +150,7 @@ export function useBench(o: Opts) {
       const pos = stage.t.position();
       if (pos) {
         const { phase: p, t } = pos;
-        const left = p.kind === "count" ? Math.floor(t / (60 / p.line!.baseBpm || 1)) + 1 : p.kind === "rest" ? Math.ceil(p.dur - t) : 0;
+        const left = p.kind === "count" ? Math.floor(t / (60 / p.line!.baseBpm)) + 1 : p.kind === "rest" ? Math.ceil(p.dur - t) : 0;
         if (left !== b) { b = left; setBeat(left); }
         if (p.line && p.cursor) {
           const s = p.origin + t + 0.02, v = p.line.visits.findLast((x) => x.sec <= s) ?? p.line.visits[0], on = p.line.notes.filter((n) => n.sec <= s && n.sec + n.durSec > s).flatMap((n) => n.ids), key = on.join();
@@ -206,7 +206,7 @@ export function useBench(o: Opts) {
     if (rec.current.start()) { recMeta.current = { at: rec.current.startedAt, marks: [], bpm: ref.current.plan.bpm, manual: true }; setRecording(true); }
     else stage.setNotice("이 브라우저에서는 녹음할 수 없습니다.");
     const pos = stage.t.position();
-    if (pos?.phase.cursor && stage.state === "playing" && recMeta.current) recMeta.current.marks.push([now() - recMeta.current.at, pos.phase.origin + pos.t]);
+    if (pos?.phase.cursor && stage.state === "playing" && recMeta.current) recMeta.current.marks.push([now() - recMeta.current.at, pos.phase.origin + pos.t, pos.phase.rate]);
   }, [finishRec, mic, stage]);
   useEffect(() => () => { void finishRec(0); }, [finishRec]);
   return { stage, mic, measure, beat, startAt, setStartAt, summary, setSummary, recording, toggleRec, live, leak, result, play, stop, setBpm, shown, jump, move, log };
