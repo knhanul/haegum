@@ -24,6 +24,7 @@ import (
 	"github.com/knhanul/haegum/internal/api"
 	"github.com/knhanul/haegum/internal/auth"
 	"github.com/knhanul/haegum/internal/config"
+	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/nunitest"
 	"github.com/knhanul/haegum/internal/store"
@@ -41,7 +42,9 @@ type env struct {
 }
 
 func TestMain(m *testing.M) {
-	slog.SetDefault(slog.New(slog.DiscardHandler))
+	if os.Getenv("LOGS") == "" {
+		slog.SetDefault(slog.New(slog.DiscardHandler))
+	}
 	os.Exit(m.Run())
 }
 
@@ -76,7 +79,12 @@ func setup(t *testing.T, change ...func(*config.Config)) *env {
 		t.Fatal(err)
 	}
 	web := fstest.MapFS{"index.html": {Data: []byte("<title>APP</title>")}, "assets/a.js": {Data: []byte("app code")}, "favicon.svg": {Data: []byte("<svg/>")}}
-	appHandler = api.New(ctx, e.cfg, e.db, a, media.NewStorage(e.cfg), web)
+	e.cfg.FilesDir, e.cfg.FilesQuota = filepath.Join(e.cfg.DataDir, "files"), max(e.cfg.FilesQuota, 1<<20)
+	fst, err := files.New(e.cfg, media.CheckWritable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appHandler = api.New(ctx, e.cfg, e.db, a, media.NewStorage(e.cfg), fst, web)
 	e.newBrowser()
 	return e
 }

@@ -5,3 +5,8 @@ import "embed"
 
 //go:embed *-textbook-mapping.json
 var Textbooks embed.FS
+
+// Pieces 는 쪽표의 강의를 곡·구성·판본으로 묶는 표다.
+//
+//go:embed pieces.json
+var Pieces []byte

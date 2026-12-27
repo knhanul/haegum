@@ -299,3 +299,20 @@ func (s *Storage) markPlaying() {
 	s.lastPlaying = time.Now()
 	s.mu.Unlock()
 }
+
+// CheckWritable 은 개인 파일 폴더가 기대한 공유이고 쓰기로 연결됐는지 본다. 읽기 전용이거나 마운트가 빠졌으면 오류다.
+func CheckWritable(dir, source string) error {
+	raw, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return &StorageError{StateReadError}
+	}
+	err = checkMountinfo(string(raw), path.Clean(dir), strings.TrimRight(source, "/"))
+	var se *StorageError
+	if errors.As(err, &se) && se.State == StateNotReadOnly {
+		return nil
+	}
+	if err == nil {
+		return &StorageError{StateReadError}
+	}
+	return err
+}

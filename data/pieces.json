@@ -1,0 +1,1169 @@
+{
+ "note": "쪽표의 강의를 곡·구성·판본으로 묶는 표. 쪽은 PDF 뷰어 기준 1부터. 표시가 확인된 쪽만 판본을 나눴다.",
+ "courses": [
+  {
+   "course": "중급",
+   "pieces": [
+    {
+     "key": "mid/moon-river",
+     "title": "Moon River",
+     "form": "노래",
+     "genre": "영화음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 4,
+       "end": 4
+      },
+      {
+       "edition": "guide",
+       "start": 3,
+       "end": 3
+      }
+     ],
+     "lessons": [
+      {
+       "no": 1
+      }
+     ]
+    },
+    {
+     "key": "mid/nella-fantasia",
+     "title": "Nella Fantasia",
+     "form": "노래",
+     "genre": "영화음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 6,
+       "end": 6
+      },
+      {
+       "edition": "guide",
+       "start": 5,
+       "end": 5
+      }
+     ],
+     "lessons": [
+      {
+       "no": 2
+      }
+     ]
+    },
+    {
+     "key": "mid/bandal",
+     "title": "반달",
+     "form": "노래",
+     "genre": "동요",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 8,
+       "end": 8
+      },
+      {
+       "edition": "guide",
+       "start": 7,
+       "end": 7
+      }
+     ],
+     "lessons": [
+      {
+       "no": 3
+      }
+     ]
+    },
+    {
+     "key": "mid/firefly",
+     "title": "개똥벌레",
+     "form": "노래",
+     "genre": "가요",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 10,
+       "end": 10
+      },
+      {
+       "edition": "guide",
+       "start": 9,
+       "end": 9
+      },
+      {
+       "edition": "guide",
+       "start": 11,
+       "end": 11,
+       "title": "부분 설명"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 4
+      }
+     ]
+    },
+    {
+     "key": "mid/la-donna",
+     "title": "여자의 마음",
+     "form": "노래",
+     "genre": "클래식",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 13,
+       "end": 13
+      },
+      {
+       "edition": "guide",
+       "start": 12,
+       "end": 12
+      }
+     ],
+     "lessons": [
+      {
+       "no": 5
+      }
+     ]
+    },
+    {
+     "key": "mid/kkokdu",
+     "title": "꼭두각시",
+     "form": "노래",
+     "genre": "민속음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 15,
+       "end": 15
+      },
+      {
+       "edition": "guide",
+       "start": 14,
+       "end": 14
+      }
+     ],
+     "lessons": [
+      {
+       "no": 6
+      }
+     ]
+    },
+    {
+     "key": "mid/my-heart",
+     "title": "My Heart Will Go On",
+     "form": "노래",
+     "genre": "영화음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 17,
+       "end": 17
+      },
+      {
+       "edition": "guide",
+       "start": 16,
+       "end": 16
+      }
+     ],
+     "lessons": [
+      {
+       "no": 7
+      }
+     ]
+    },
+    {
+     "key": "mid/o-sole-mio",
+     "title": "O Sole Mio",
+     "form": "노래",
+     "genre": "클래식",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 19,
+       "end": 19
+      },
+      {
+       "edition": "guide",
+       "start": 18,
+       "end": 18
+      }
+     ],
+     "lessons": [
+      {
+       "no": 8
+      }
+     ]
+    },
+    {
+     "key": "mid/october",
+     "title": "10월의 어느 멋진 날에",
+     "form": "노래",
+     "genre": "가요",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 21,
+       "end": 21
+      },
+      {
+       "edition": "guide",
+       "start": 20,
+       "end": 20
+      }
+     ],
+     "lessons": [
+      {
+       "no": 9
+      }
+     ]
+    },
+    {
+     "key": "mid/rainbow",
+     "title": "Over the Rainbow",
+     "form": "노래",
+     "genre": "영화음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 24,
+       "end": 24
+      },
+      {
+       "edition": "guide",
+       "start": 22,
+       "end": 23
+      }
+     ],
+     "lessons": [
+      {
+       "no": 10
+      }
+     ]
+    },
+    {
+     "key": "mid/secret-garden",
+     "title": "Song from a Secret Garden",
+     "form": "노래",
+     "genre": "연주곡",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 27,
+       "end": 27
+      },
+      {
+       "edition": "guide",
+       "start": 25,
+       "end": 26
+      }
+     ],
+     "lessons": [
+      {
+       "no": 11
+      }
+     ]
+    },
+    {
+     "key": "mid/nine-yards",
+     "title": "The Whole Nine Yards",
+     "form": "노래",
+     "genre": "영화음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 29,
+       "end": 29
+      },
+      {
+       "edition": "guide",
+       "start": 28,
+       "end": 28
+      }
+     ],
+     "lessons": [
+      {
+       "no": 12
+      }
+     ]
+    },
+    {
+     "key": "mid/dawn",
+     "title": "그 저녁 무렵부터 새벽이 오기까지",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 30,
+       "end": 31
+      }
+     ],
+     "lessons": [
+      {
+       "no": 13
+      }
+     ]
+    },
+    {
+     "key": "mid/beautiful",
+     "title": "세상에서 아름다운 것들",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 32,
+       "end": 33
+      }
+     ],
+     "lessons": [
+      {
+       "no": 14
+      }
+     ]
+    },
+    {
+     "key": "mid/lighthouse",
+     "title": "하얀 등대",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 34,
+       "end": 35
+      }
+     ],
+     "lessons": [
+      {
+       "no": 15
+      }
+     ]
+    },
+    {
+     "key": "mid/railroad",
+     "title": "Small flowers near by the railroad",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 36,
+       "end": 37
+      }
+     ],
+     "lessons": [
+      {
+       "no": 16
+      }
+     ]
+    },
+    {
+     "key": "mid/biik",
+     "title": "비익련리",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 38,
+       "end": 39
+      }
+     ],
+     "lessons": [
+      {
+       "no": 17
+      }
+     ]
+    },
+    {
+     "key": "mid/jeonggan-guide",
+     "title": "정간보 읽는 방법과 12율명",
+     "form": "학습 자료",
+     "genre": "정악",
+     "notation": "jeonggan",
+     "scores": [
+      {
+       "edition": "guide",
+       "start": 40,
+       "end": 42,
+       "title": "읽는 방법과 예시 악보 송아지",
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 18
+      }
+     ]
+    },
+    {
+     "key": "mid/jeonggan-etudes",
+     "title": "정간보 연습곡 1~6",
+     "form": "연습곡",
+     "genre": "정악",
+     "notation": "jeonggan",
+     "lessons": [
+      {
+       "no": 19
+      }
+     ],
+     "sections": [
+      {
+       "key": "e1",
+       "title": "연습곡 1",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 43,
+         "end": 43,
+         "notation": "jeonggan"
+        }
+       ]
+      },
+      {
+       "key": "e2",
+       "title": "연습곡 2",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 43,
+         "end": 43,
+         "notation": "jeonggan"
+        }
+       ]
+      },
+      {
+       "key": "e3",
+       "title": "연습곡 3",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 44,
+         "end": 44,
+         "notation": "jeonggan"
+        }
+       ]
+      },
+      {
+       "key": "e4",
+       "title": "연습곡 4",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 44,
+         "end": 44,
+         "notation": "jeonggan"
+        }
+       ]
+      },
+      {
+       "key": "e5",
+       "title": "연습곡 5",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 45,
+         "end": 45,
+         "notation": "jeonggan"
+        }
+       ]
+      },
+      {
+       "key": "e6",
+       "title": "연습곡 6",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 45,
+         "end": 45,
+         "notation": "jeonggan"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "mid/bukcheon",
+     "title": "북천이 맑다커늘",
+     "form": "노래",
+     "genre": "국악가요",
+     "notation": "mixed",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 46,
+       "end": 46,
+       "title": "오선보"
+      },
+      {
+       "edition": "original",
+       "start": 47,
+       "end": 47,
+       "title": "정간보",
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 20
+      }
+     ]
+    },
+    {
+     "key": "mid/gyemyeon",
+     "title": "천년만세 중 계면가락도드리",
+     "form": "풍류",
+     "genre": "정악",
+     "jangdan": "타령",
+     "notation": "jeonggan",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 48,
+       "end": 48,
+       "notation": "jeonggan"
+      },
+      {
+       "edition": "plain",
+       "start": 49,
+       "end": 49,
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 21
+      },
+      {
+       "no": 22
+      },
+      {
+       "no": 23
+      }
+     ]
+    },
+    {
+     "key": "mid/yangcheong",
+     "title": "천년만세 중 양청도드리",
+     "form": "풍류",
+     "genre": "정악",
+     "jangdan": "타령",
+     "notation": "jeonggan",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 50,
+       "end": 51,
+       "notation": "jeonggan"
+      },
+      {
+       "edition": "plain",
+       "start": 52,
+       "end": 53,
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 24
+      },
+      {
+       "no": 25
+      }
+     ]
+    },
+    {
+     "key": "mid/seryeongsan",
+     "title": "중광지곡 중 세령산",
+     "form": "풍류",
+     "genre": "정악",
+     "jangdan": "세령산",
+     "notation": "jeonggan",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 54,
+       "end": 54,
+       "notation": "jeonggan"
+      },
+      {
+       "edition": "plain",
+       "start": 55,
+       "end": 55,
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 26
+      },
+      {
+       "no": 27
+      },
+      {
+       "no": 28
+      }
+     ]
+    },
+    {
+     "key": "mid/taryeong",
+     "title": "중광지곡 중 타령",
+     "form": "풍류",
+     "genre": "정악",
+     "jangdan": "타령",
+     "notation": "jeonggan",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 56,
+       "end": 57,
+       "notation": "jeonggan"
+      },
+      {
+       "edition": "plain",
+       "start": 58,
+       "end": 59,
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 29
+      },
+      {
+       "no": 30
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "course": "고급",
+   "pieces": [
+    {
+     "key": "adv/yeomyangchun",
+     "title": "염양춘",
+     "form": "정악 독주",
+     "genre": "정악",
+     "notation": "jeonggan",
+     "scores": [
+      {
+       "edition": "fingered",
+       "start": 1,
+       "end": 2,
+       "notation": "jeonggan"
+      },
+      {
+       "edition": "plain",
+       "start": 3,
+       "end": 4,
+       "notation": "jeonggan"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 1
+      },
+      {
+       "no": 2
+      }
+     ]
+    },
+    {
+     "key": "adv/jiyeonghui-sanjo",
+     "title": "지영희류 해금산조",
+     "form": "산조",
+     "genre": "민속음악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "original",
+       "start": 5,
+       "end": 31,
+       "title": "전바탕"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 3,
+       "sections": [
+        "jinyang"
+       ]
+      },
+      {
+       "no": 4,
+       "sections": [
+        "jinyang"
+       ]
+      },
+      {
+       "no": 5,
+       "sections": [
+        "jinyang"
+       ]
+      },
+      {
+       "no": 6,
+       "sections": [
+        "jungmori"
+       ]
+      },
+      {
+       "no": 7,
+       "sections": [
+        "jungmori"
+       ]
+      },
+      {
+       "no": 8,
+       "sections": [
+        "jinyang",
+        "jungmori"
+       ]
+      },
+      {
+       "no": 9,
+       "sections": [
+        "jungjung"
+       ]
+      },
+      {
+       "no": 10,
+       "sections": [
+        "jungjung"
+       ]
+      },
+      {
+       "no": 11,
+       "sections": [
+        "gutgeori"
+       ]
+      },
+      {
+       "no": 12,
+       "sections": [
+        "gutgeori"
+       ]
+      },
+      {
+       "no": 13,
+       "sections": [
+        "gutgeori"
+       ]
+      },
+      {
+       "no": 14,
+       "sections": [
+        "jungjung",
+        "gutgeori"
+       ]
+      },
+      {
+       "no": 15,
+       "sections": [
+        "jajin"
+       ]
+      },
+      {
+       "no": 16,
+       "sections": [
+        "jajin"
+       ]
+      },
+      {
+       "no": 17,
+       "sections": []
+      }
+     ],
+     "sections": [
+      {
+       "key": "jinyang",
+       "title": "진양조",
+       "jangdan": "진양조",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 6,
+         "end": 7
+        },
+        {
+         "edition": "plain",
+         "start": 8,
+         "end": 9
+        },
+        {
+         "edition": "guide",
+         "start": 5,
+         "end": 5
+        }
+       ]
+      },
+      {
+       "key": "jungmori",
+       "title": "중모리",
+       "jangdan": "중모리",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 11,
+         "end": 12
+        },
+        {
+         "edition": "plain",
+         "start": 13,
+         "end": 14
+        },
+        {
+         "edition": "guide",
+         "start": 10,
+         "end": 10
+        }
+       ]
+      },
+      {
+       "key": "jungjung",
+       "title": "중중모리",
+       "jangdan": "중중모리",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 16,
+         "end": 16
+        },
+        {
+         "edition": "plain",
+         "start": 17,
+         "end": 17
+        },
+        {
+         "edition": "guide",
+         "start": 15,
+         "end": 15
+        }
+       ]
+      },
+      {
+       "key": "gutgeori",
+       "title": "굿거리",
+       "jangdan": "굿거리",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 19,
+         "end": 21
+        },
+        {
+         "edition": "plain",
+         "start": 22,
+         "end": 24
+        },
+        {
+         "edition": "guide",
+         "start": 18,
+         "end": 18
+        }
+       ]
+      },
+      {
+       "key": "jajin",
+       "title": "자진모리",
+       "jangdan": "자진모리",
+       "scores": [
+        {
+         "edition": "fingered",
+         "start": 26,
+         "end": 28
+        },
+        {
+         "edition": "plain",
+         "start": 29,
+         "end": 31
+        },
+        {
+         "edition": "guide",
+         "start": 25,
+         "end": 25
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "adv/brindisi",
+     "title": "축배의 노래",
+     "form": "노래",
+     "genre": "클래식",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "performance",
+       "start": 32,
+       "end": 33
+      }
+     ],
+     "lessons": [
+      {
+       "no": 18
+      }
+     ]
+    },
+    {
+     "key": "adv/waltz2",
+     "title": "쇼스타코비치 왈츠 2번",
+     "form": "춤곡",
+     "genre": "클래식",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "performance",
+       "start": 34,
+       "end": 35
+      }
+     ],
+     "lessons": [
+      {
+       "no": 19
+      }
+     ]
+    },
+    {
+     "key": "adv/jeoknyeom",
+     "title": "적념",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "original",
+       "start": 36,
+       "end": 47,
+       "title": "전곡"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 20,
+       "sections": [
+        "jungmori"
+       ]
+      },
+      {
+       "no": 21,
+       "sections": [
+        "danmori"
+       ]
+      },
+      {
+       "no": 22,
+       "sections": [
+        "gutgeori"
+       ]
+      },
+      {
+       "no": 23,
+       "sections": [
+        "jajeun"
+       ]
+      },
+      {
+       "no": 24,
+       "sections": [
+        "eotmori"
+       ]
+      },
+      {
+       "no": 25,
+       "sections": [
+        "slow"
+       ]
+      }
+     ],
+     "sections": [
+      {
+       "key": "jungmori",
+       "title": "중모리",
+       "jangdan": "중모리",
+       "scores": [
+        {
+         "edition": "performance",
+         "start": 36,
+         "end": 37
+        }
+       ]
+      },
+      {
+       "key": "danmori",
+       "title": "단모리",
+       "jangdan": "단모리",
+       "scores": [
+        {
+         "edition": "performance",
+         "start": 38,
+         "end": 39
+        }
+       ]
+      },
+      {
+       "key": "gutgeori",
+       "title": "굿거리",
+       "jangdan": "굿거리",
+       "scores": [
+        {
+         "edition": "performance",
+         "start": 40,
+         "end": 41
+        }
+       ]
+      },
+      {
+       "key": "jajeun",
+       "title": "잦은타령",
+       "jangdan": "잦은타령",
+       "scores": [
+        {
+         "edition": "performance",
+         "start": 42,
+         "end": 43
+        }
+       ]
+      },
+      {
+       "key": "eotmori",
+       "title": "엇모리",
+       "jangdan": "엇모리",
+       "scores": [
+        {
+         "edition": "performance",
+         "start": 44,
+         "end": 45
+        }
+       ]
+      },
+      {
+       "key": "slow",
+       "title": "중모리·느리게",
+       "jangdan": "중모리",
+       "scores": [
+        {
+         "edition": "performance",
+         "start": 46,
+         "end": 47
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "adv/cries",
+     "title": "Cries and Whispers",
+     "form": "연주곡",
+     "genre": "연주곡",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "performance",
+       "start": 48,
+       "end": 50
+      }
+     ],
+     "lessons": [
+      {
+       "no": 26
+      }
+     ]
+    },
+    {
+     "key": "adv/cabeza",
+     "title": "Por una Cabeza",
+     "form": "춤곡",
+     "genre": "탱고",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "performance",
+       "start": 51,
+       "end": 52
+      }
+     ],
+     "lessons": [
+      {
+       "no": 27
+      }
+     ]
+    },
+    {
+     "key": "adv/ability",
+     "title": "Ability",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "performance",
+       "start": 53,
+       "end": 55,
+       "title": "해금 악보"
+      },
+      {
+       "edition": "original",
+       "start": 56,
+       "end": 68,
+       "title": "피아노 총보"
+      }
+     ],
+     "lessons": [
+      {
+       "no": 28
+      },
+      {
+       "no": 29
+      }
+     ]
+    },
+    {
+     "key": "adv/bi",
+     "title": "비(悲)",
+     "form": "창작곡",
+     "genre": "창작국악",
+     "notation": "staff",
+     "scores": [
+      {
+       "edition": "performance",
+       "start": 69,
+       "end": 76
+      }
+     ],
+     "lessons": [
+      {
+       "no": 30
+      },
+      {
+       "no": 31
+      },
+      {
+       "no": 32
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

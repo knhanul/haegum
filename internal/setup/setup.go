@@ -35,7 +35,7 @@ func Run(ctx context.Context, db *store.DB, files []library.File, performances [
 		}
 		errs = append(errs, link(ctx, db, string(raw), out))
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, db.SyncPieces(ctx))...)
 }
 
 func register(ctx context.Context, db *store.DB, files []library.File, performances []string, out io.Writer) error {

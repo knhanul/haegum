@@ -63,6 +63,9 @@ func Open(ctx context.Context, dir string) (*DB, error) {
 	if err == nil {
 		err = d.Prune(ctx)
 	}
+	if err == nil {
+		err = d.SyncPieces(ctx)
+	}
 	if err != nil {
 		d.Close()
 		return nil, err

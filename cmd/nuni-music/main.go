@@ -18,7 +18,9 @@ import (
 	"github.com/knhanul/haegum/internal/api"
 	"github.com/knhanul/haegum/internal/auth"
 	"github.com/knhanul/haegum/internal/config"
+	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/media"
+	"github.com/knhanul/haegum/internal/omr"
 	"github.com/knhanul/haegum/internal/setup"
 	"github.com/knhanul/haegum/internal/store"
 	"github.com/knhanul/haegum/web"
@@ -32,7 +34,10 @@ const usage = `사용법: nuni-music <명령>
   setup-library [-performance <이름>]... [-apply]
                             새 파일 등록과 교재 쪽 연결. -apply 가 없으면 사본에서 해 보고 결과만 보여 줌
   verify  -file <백업>      백업 무결성과 내용 개수 확인
-  restore -file <백업>      백업 복원. 서버를 멈춘 뒤에 실행. 로그인 세션은 모두 지움`
+  restore -file <백업>      백업 복원. 서버를 멈춘 뒤에 실행. 로그인 세션은 모두 지움
+  files-check               개인 악보와 녹음 파일을 DB 와 대조. 없거나 바뀐 파일, 기록 없는 파일을 셈
+  files-move -dir <폴더>    개인 파일을 새 폴더로 복사하고 내용을 확인. 원래 폴더는 그대로 둠
+  omr-worker                악보 인식 작업기. OMR_SERVER, OMR_WORKER_TOKEN, OMR_BIN 을 씀`
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -64,10 +69,17 @@ func run(cmd string, args []string) error {
 
 	if cmd == "verify" {
 		s, err := store.Verify(ctx, *file)
+		if err != nil {
+			return err
+		}
+		n, err := files.VerifyBackup(*file)
 		if err == nil {
-			fmt.Println("정상:", s)
+			fmt.Printf("정상: %s, 개인 파일 %d\n", s, n)
 		}
 		return err
+	}
+	if cmd == "omr-worker" {
+		return omrWorker(ctx)
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -83,7 +95,14 @@ func run(cmd string, args []string) error {
 		if st := media.NewStorage(cfg).Check(ctx); st.State != media.StateOK {
 			return fmt.Errorf("설정은 올바르지만 NAS 상태가 %s 입니다", st.State)
 		}
-		fmt.Println("설정과 NAS 연결이 정상입니다")
+		fst, err := files.New(cfg, media.CheckWritable)
+		if err == nil {
+			err = fst.Ready()
+		}
+		if err != nil {
+			return fmt.Errorf("개인 파일 폴더를 쓸 수 없습니다: %w", err)
+		}
+		fmt.Println("설정과 NAS 연결, 개인 파일 폴더가 정상입니다")
 		return nil
 	case "healthcheck":
 		_, port, _ := net.SplitHostPort(cfg.Addr)
@@ -102,10 +121,18 @@ func run(cmd string, args []string) error {
 			return errors.New("-dir 이 필요합니다")
 		}
 		out, err := store.Backup(ctx, filepath.Join(cfg.DataDir, store.DBFile), *dir, time.Now())
-		if err == nil {
-			fmt.Println("백업 완료:", out)
+		if err != nil {
+			return err
 		}
+		fst, err := files.New(cfg, media.CheckWritable)
+		if err != nil {
+			return err
+		}
+		n, err := fst.Backup(ctx, out)
+		fmt.Printf("백업 완료: %s, 개인 파일 %d\n", out, n)
 		return err
+	case "files-check", "files-move":
+		return fileTools(ctx, cfg, cmd, *dir)
 	case "setup-library":
 		return setupLibrary(ctx, cfg, performances, *apply)
 	case "restore":
@@ -117,7 +144,13 @@ func run(cmd string, args []string) error {
 		if saved != "" {
 			fmt.Println("복원 전 DB:", saved)
 		}
-		return nil
+		fst, err := files.New(cfg, media.CheckWritable)
+		if err != nil {
+			return err
+		}
+		n, err := fst.Restore(*file)
+		fmt.Printf("되돌린 개인 파일 %d개. 지금 있던 파일은 지우지 않았습니다\n", n)
+		return err
 	}
 	return errors.New(usage)
 }
@@ -159,6 +192,67 @@ func setupLibrary(ctx context.Context, cfg *config.Config, performances []string
 	return setup.Run(ctx, db, files, performances, os.Stdout)
 }
 
+func fileTools(ctx context.Context, cfg *config.Config, cmd, dir string) error {
+	db, err := store.Attach(ctx, filepath.Join(cfg.DataDir, store.DBFile))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	fst, err := files.New(cfg, media.CheckWritable)
+	if err != nil {
+		return err
+	}
+	rows, err := db.ReadyFiles(ctx)
+	if err != nil {
+		return err
+	}
+	if cmd == "files-move" {
+		if dir == "" {
+			return errors.New("-dir 이 필요합니다")
+		}
+		n, err := fst.MoveTo(dir, rows)
+		if err != nil {
+			return fmt.Errorf("%d개까지 옮긴 뒤 멈췄습니다. 다시 실행하면 이어서 합니다: %w", n, err)
+		}
+		fmt.Printf("%d개를 복사하고 확인했습니다. FILES_DIR 을 새 폴더로 바꾸고 서버를 다시 시작하세요\n", n)
+		return nil
+	}
+	a, err := fst.Audit(rows)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("정상 %d, 없음 %d, 내용 다름 %d, 기록 없는 파일 %d\n", a.OK, len(a.Missing), len(a.Changed), len(a.Orphans))
+	for label, list := range map[string][]string{"없음": a.Missing, "내용 다름": a.Changed, "기록 없음": a.Orphans} {
+		for _, id := range list {
+			fmt.Println(label, id)
+		}
+	}
+	if len(a.Missing)+len(a.Changed) > 0 {
+		return errors.New("개인 파일에 문제가 있습니다")
+	}
+	return nil
+}
+
+func omrWorker(ctx context.Context) error {
+	host, _ := os.Hostname()
+	env := func(k, def string) string {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+		return def
+	}
+	limit, err := time.ParseDuration(env("OMR_TIMEOUT", "5m"))
+	if err != nil || limit < 10*time.Second {
+		return errors.New("OMR_TIMEOUT 은 5m 같은 시간이어야 합니다")
+	}
+	w := &omr.Worker{Server: env("OMR_SERVER", ""), Token: env("OMR_WORKER_TOKEN", ""), Name: env("OMR_NAME", host), Bin: env("OMR_BIN", "/opt/audiveris/bin/Audiveris"),
+		Timeout: limit, Poll: 5 * time.Second, Client: &http.Client{Timeout: 2 * time.Minute}}
+	if w.Server == "" || w.Token == "" {
+		return errors.New("OMR_SERVER 와 OMR_WORKER_TOKEN 이 필요합니다")
+	}
+	return w.Run(ctx)
+}
+
 func serve(ctx context.Context, cfg *config.Config) error {
 	db, err := store.Open(ctx, cfg.DataDir)
 	if err != nil {
@@ -170,6 +264,10 @@ func serve(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	st := media.NewStorage(cfg)
+	fst, err := files.New(cfg, media.CheckWritable)
+	if err != nil {
+		return err
+	}
 	go media.RunProber(ctx, st, db, cfg.FFprobePath)
 	go func() {
 		for {
@@ -185,7 +283,7 @@ func serve(ctx context.Context, cfg *config.Config) error {
 	}()
 
 	srv := &http.Server{
-		Addr: cfg.Addr, Handler: api.New(ctx, cfg, db, a, st, web.Files()),
+		Addr: cfg.Addr, Handler: api.New(ctx, cfg, db, a, st, fst, web.Files()),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 	}
 	failed := make(chan error, 1)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/knhanul/haegum/internal/auth"
 	"github.com/knhanul/haegum/internal/config"
+	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/store"
 )
@@ -27,11 +28,23 @@ type Server struct {
 	storage *media.Storage
 	stream  *media.Streamer
 	web     fs.FS
+	files   *files.Store
 	bg      context.Context // 요청이 끝나도 이어지는 스캔용
+	workerState
 }
 
-func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st *media.Storage, web fs.FS) http.Handler {
-	s := &Server{cfg: cfg, db: db, auth: a, storage: st, stream: media.NewStreamer(st), web: web, bg: bg}
+func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st *media.Storage, fst *files.Store, web fs.FS) http.Handler {
+	s := &Server{cfg: cfg, db: db, auth: a, storage: st, stream: media.NewStreamer(st), files: fst, web: web, bg: bg}
+	go func() {
+		for {
+			s.sweep()
+			select {
+			case <-bg.Done():
+				return
+			case <-time.After(6 * time.Hour):
+			}
+		}
+	}()
 
 	// 로그인 없이 열리는 것은 이 목록이 전부다. 나머지는 모두 guard 를 지난다
 	public := http.NewServeMux()
@@ -46,6 +59,8 @@ func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st 
 	public.HandleFunc("GET /auth/nuni/login", a.Login)
 	public.HandleFunc("GET /auth/nuni/callback", a.Callback)
 	public.HandleFunc("GET /favicon.svg", s.static)
+
+	s.workerRoutes(public)
 
 	private := http.NewServeMux()
 	s.routes(private)
@@ -101,9 +116,9 @@ func securityHeaders(h http.Header, secure bool) {
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("X-Robots-Tag", "noindex, nofollow")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
 	// wasm-unsafe-eval: 스캔 교재의 JPEG2000·JBIG2 그림을 PDF.js 가 WebAssembly 로 푼다
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self'; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	if secure {
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 	}
@@ -204,6 +219,14 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, media.ErrBusy):
 		w.Header().Set("Retry-After", "2")
 		status, e = 503, apiError{"nas_busy", "NAS 요청이 많습니다. 잠시 후 다시 시도해 주세요."}
+	case errors.Is(err, files.ErrTooLarge):
+		status, e = 413, apiError{"too_large", "파일이 너무 큽니다."}
+	case errors.Is(err, files.ErrFull):
+		status, e = 507, apiError{"storage_full", "개인 파일을 저장할 공간이 부족합니다. 휴지통을 비우거나 용량을 늘려 주세요."}
+	case errors.Is(err, files.ErrOffline):
+		status, e = 503, apiError{"files_offline", "개인 파일 저장소가 연결되어 있지 않습니다. 잠시 후 다시 시도해 주세요."}
+	case errors.Is(err, files.ErrMissing):
+		status, e = 404, apiError{"file_missing", "저장된 파일을 찾을 수 없습니다. 같은 파일을 다시 연결해 주세요."}
 	case errors.As(err, &se):
 		w.Header().Set("Retry-After", "5")
 		status, e = 503, apiError{"nas_" + se.State, storageMessages[se.State]}
