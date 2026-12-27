@@ -18,6 +18,7 @@ function instrument() {
   const m = (window.__mic = { hz: 0, open: 0, deny: false, tracks: [] });
   navigator.mediaDevices.getUserMedia = async () => {
     if (m.deny) throw new DOMException("no", "NotAllowedError");
+    if (m.loop) { const c = window.__ctx, d = c.createDelay(1), to = c.createMediaStreamDestination(); d.delayTime.value = m.loop; window.__out.connect(d); real.call(d, to); return to.stream; } // 스피커에서 나간 소리가 늦게 돌아오는 마이크
     const c = (m.ctx ??= Object.assign(new AudioContext(), { __mic: true })); await c.resume();
     if (!m.dest) { m.dest = c.createMediaStreamDestination(); m.osc = c.createOscillator(); m.osc.type = "sawtooth"; m.gain = c.createGain(); m.gain.gain.value = 0; m.osc.connect(m.gain); m.gain.connect(m.dest); m.osc.start(); }
     m.set = (hz) => { m.hz = hz; m.gain.gain.setTargetAtTime(hz ? 0.25 : 0, c.currentTime, 0.004); if (hz) m.osc.frequency.setValueAtTime(hz, c.currentTime); };
@@ -393,6 +394,95 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await btn("되살리기").click();
     await until(async () => (await get("/recordings")).length === 2, "되살림");
     for (const t of ["sound", "haegum", "convert"]) { await go(`/settings?tab=${t}`); await sleep(300); await shot(p, `47-settings-${t}`); }
+  });
+
+  await step("음표 표시: 활, 운지, 시김새, 메모, 취약 구간이 악보에 남고 다시 열어도 그대로", async () => {
+    await plan({});
+    await ready("");
+    await p.locator(".panel, .bench").getByRole("tab", { name: "메모" }).or(btn("메모")).first().click();
+    const at = await p.locator(".sheet-svg g.note .notehead").nth(2).boundingBox();
+    await p.mouse.click(at.x + at.width / 2 + 9, at.y + at.height / 2 + 9); // 조금 빗나가도 골라야 한다
+    await btn("∨ 밀기").click();
+    await btn("2지").click();
+    await btn("꺾").click();
+    await p.getByLabel("메모", { exact: true }).last().fill("손목 힘 빼기");
+    await btn("메모 남기기").click();
+    await p.getByRole("button", { name: /취약 구간으로$/ }).click();
+    const list = async () => (await get(`/scores/${score.id}/annotations`)).map((a) => `${a.kind}:${a.data.v}`).sort();
+    await until(async () => (await list()).length >= 5, "표시 저장");
+    const kinds = await list();
+    for (const k of ["bow:push", "finger:2", "memo:손목 힘 빼기", "ornament:꺾"]) assert(kinds.includes(k), `${k} 없음: ${kinds}`);
+    await ready("");
+    await p.locator(".sheet-svg").getByText("2", { exact: true }).or(p.getByText("꺾", { exact: true })).first().waitFor();
+    await sleep(300);
+    await shot(p, "44-marks");
+  });
+
+  await step("암보: 마디를 가리고, 누른 마디만 잠깐 보임", async () => {
+    await plan({ mode: "perform", rounds: 1 });
+    await ready("");
+    const veil = p.getByRole("button", { name: /^가린 / });
+    await until(async () => (await veil.count()) >= 5, "가림");
+    const n = await veil.count();
+    await veil.nth(1).click();
+    await until(async () => (await veil.count()) === n - 1, "한 마디 보기");
+    await shot(p, "45-memory");
+    await plan({});
+  });
+
+  await step("장단 얹기: 피아노와 장구가 같은 박에 울림", async () => {
+    await plan({ rounds: 1, bpm: 120, countIn: 0, click: false });
+    await ready("?from=1&to=2");
+    await p.getByRole("tab", { name: "장단" }).or(btn("장단")).first().click();
+    await btn("휘모리 (단모리)").click();
+    await shot(p, "46-jangdan");
+    await clear();
+    await btn("연습 시작").click();
+    await until(() => p.getByRole("dialog", { name: "연습 결과" }).count(), "끝", 15000);
+    const all = await sounds(), notes = all.filter((s) => s.len > 2), hits = all.filter((s) => !(s.len > 2));
+    assert(notes.length > 4 && hits.length >= 6, `피아노 ${notes.length} 장구 ${hits.length}`);
+    assert(notes.some((n) => hits.some((h) => Math.abs(h.when - n.when) < 0.003)), "같은 때 시작하는 음과 장구");
+  });
+
+  await step("마이크를 거부해도 이유를 알리고 연습은 이어짐, 지연 재기", async () => {
+    await plan({ rounds: 1, bpm: 200, countIn: 0, record: "none" });
+    await ready();
+    await p.evaluate(() => { window.__mic.deny = true; });
+    await p.getByRole("tab", { name: "음정" }).or(btn("음정")).first().click();
+    await btn("마이크 켜기").click();
+    await p.getByText(/마이크 사용이 막혀 있습니다/).first().waitFor();
+    await clear();
+    await btn("연습 시작").click();
+    await until(async () => (await sounds()).some((s) => s.len > 2), "거부 뒤에도 재생");
+    await btn("멈춤").click();
+    await go("/settings?tab=sound");
+    await btn("메트로놈 들어 보기").click();
+    await sleep(300);
+    await p.evaluate(() => { window.__mic.deny = false; window.__mic.loop = 0.12; });
+    await p.getByRole("button", { name: /지연 (재기|맞추기)|재기/ }).first().click();
+    const text = await until(async () => (await p.locator("main").innerText()).match(/지연 (\d+)ms 로 맞췄습니다/), "지연", 12000);
+    assert(Number(text[1]) >= 118 && Number(text[1]) < 200, text[0]);
+    await p.evaluate(() => { window.__mic.loop = 0; });
+  });
+
+  await step("MXL 과 MIDI 도 연주용으로 등록", async () => {
+    const xml = fs.readFileSync(fixture("single.musicxml")), mxl = path.join(tmp, "a.mxl");
+    require("node:child_process").execFileSync("python3", ["-c", "import sys,zipfile\nz=zipfile.ZipFile(sys.argv[2],'w',8)\nz.writestr('META-INF/container.xml','<container><rootfiles><rootfile full-path=\"s.xml\"/></rootfiles></container>')\nz.write(sys.argv[1],'s.xml')", fixture("single.musicxml"), mxl]);
+    assert(xml.length > 0);
+    // 4분음표 도 레 미 파, 480틱
+    const ev = [0x60, 0x62, 0x64, 0x65].flatMap((n) => [0, 0x90, n, 80, 0x83, 0x60, 0x80, n, 0]), track = [0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, ...ev, 0, 0xff, 0x2f, 0];
+    const midi = Buffer.concat([Buffer.from("MThd\0\0\0\x06\0\0\0\x01\x01\xe0MTrk", "latin1"), Buffer.from([0, 0, 0, track.length]), Buffer.from(track)]);
+    for (const [name, buffer, count] of [["한 줄.mxl", fs.readFileSync(mxl), 22], ["선율.mid", midi, 4]]) {
+      await go("/scores/new");
+      await p.locator("input[type=file]").first().setInputFiles({ name, mimeType: "application/octet-stream", buffer });
+      await p.getByLabel("곡 이름").fill(name);
+      await btn("등록하기").click();
+      await p.waitForURL(/\/pieces\//);
+      const s = (await get(`/pieces/${p.url().split("/").pop()}`)).scores[0];
+      assert(s.version_id, name + " 연주 가능");
+      await go(`/practice/${s.id}`);
+      await until(async () => (await p.locator(".sheet-svg g.note").count()) === count, name + " 음 " + count, 15000);
+    }
   });
 
   await step("휴대전화와 태블릿에서 연습 화면이 넘치지 않음", async () => {

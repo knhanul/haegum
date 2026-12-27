@@ -236,7 +236,7 @@ func (d *DB) FinishJob(ctx context.Context, worker, id, log string) error {
 			if err != nil {
 				return err
 			}
-			parts = append(parts, b)
+			parts = append(parts, musicxml.RepairDivisions(b))
 		}
 		now := d.now()
 		fail := func(msg string) error {

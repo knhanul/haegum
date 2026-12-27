@@ -10,8 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -205,6 +208,50 @@ func apply(src []byte, edits []edit) []byte {
 		pos = e.at + e.cut
 	}
 	return append(out, src[pos:]...)
+}
+
+var (
+	zeroDiv  = regexp.MustCompile(`<divisions>\s*0\s*</divisions>`)
+	anyDiv   = regexp.MustCompile(`<divisions>\s*(\d+)\s*</divisions>`)
+	duration = regexp.MustCompile(`<duration>\s*(\d+)\s*</duration>`)
+	oneNote  = regexp.MustCompile(`(?s)<note[ >].*?</note>`)
+	noteType = regexp.MustCompile(`<type>(breve|whole|half|quarter|eighth|16th|32nd)</type>`)
+)
+
+// RepairDivisions 는 온음표나 2분음표만 있는 쪽에서 인식기가 divisions 를 0 으로 적는 것을 고친다.
+// 음표의 종류와 길이를 견주어 한 박이 정수가 되도록 길이를 모두 같은 배수로 늘린다.
+func RepairDivisions(src []byte) []byte {
+	if !zeroDiv.Match(src) {
+		return src
+	}
+	quarters := map[string]float64{"breve": 8, "whole": 4, "half": 2, "quarter": 1, "eighth": 0.5, "16th": 0.25, "32nd": 0.125}
+	for _, n := range oneNote.FindAll(src, -1) {
+		d, t := duration.FindSubmatch(n), noteType.FindSubmatch(n)
+		if d == nil || t == nil || bytes.Contains(n, []byte("<dot")) || bytes.Contains(n, []byte("<time-modification")) {
+			continue
+		}
+		dur, _ := strconv.Atoi(string(d[1]))
+		div := float64(dur) / quarters[string(t[1])]
+		if dur < 1 {
+			continue
+		}
+		for k := 1; k <= 8; k *= 2 {
+			if v := div * float64(k); v == math.Trunc(v) {
+				scale := func(re *regexp.Regexp, tag string) func([]byte) []byte {
+					return func(m []byte) []byte {
+						n, _ := strconv.Atoi(string(re.FindSubmatch(m)[1]))
+						if n *= k; n == 0 && tag == "divisions" {
+							n = int(v)
+						}
+						return fmt.Appendf(nil, "<%s>%d</%s>", tag, n, tag)
+					}
+				}
+				src = anyDiv.ReplaceAllFunc(src, scale(anyDiv, "divisions"))
+				return duration.ReplaceAllFunc(src, scale(duration, "duration"))
+			}
+		}
+	}
+	return zeroDiv.ReplaceAll(src, []byte("<divisions>1</divisions>"))
 }
 
 // Merge 는 쪽마다 따로 인식한 결과를 파트별로 이어 붙인다. 파트 수가 다르면 앞에서부터 맞는 파트만 잇는다.

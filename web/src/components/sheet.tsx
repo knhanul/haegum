@@ -146,6 +146,11 @@ function SheetPage({ n, ratio, root, load, onReady, p, measures, byNote, peek }:
   const click = (e: React.MouseEvent) => {
     const t = e.target as Element, note = t.closest("g.note, g.rest, g.mRest"), m = t.closest("g.measure");
     if (note && p.onNote) return p.onNote(note.id, e);
+    if (p.onNote) { // 음표 머리는 작으므로 손끝이 조금 빗나가도 가장 가까운 음을 고른다
+      let best = 22, id = "";
+      for (const h of Array.from(holder.current!.querySelectorAll("g.note .notehead"))) { const r = h.getBoundingClientRect(), d = Math.hypot((r.left + r.right) / 2 - e.clientX, (r.top + r.bottom) / 2 - e.clientY); if (d < best) { best = d; id = h.closest("g.note")!.id; } }
+      if (id) return p.onNote(id, e);
+    }
     if (m) return p.onMeasure?.(p.score.measures.findIndex((x) => x.id === m.id), e);
     // 줄 사이 빈 곳을 눌러도 가까운 마디로 본다
     const b = holder.current!.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * 100, y = ((e.clientY - b.top) / b.height) * 100;
