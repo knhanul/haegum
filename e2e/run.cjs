@@ -56,7 +56,8 @@ async function step(name, fn) {
   video(path.join(nas, "중급", "[A Whole New World]4강 2파트 악보 리딩 및 총정리.mp4"), 30, "4");
   video(path.join(nas, "고급", "고급1강.mp4"), 25, "5");
   video(path.join(nas, "노니다", "모임.mp4"), 5, "6");
-  const browser = await chromium.launch();
+  // 스크롤바가 자리를 차지하는 실제 PC 와 같게 본다. 숨기면 폭이 오가는 문제를 놓친다
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   {
     const p = await browser.newPage();
     await p.setContent(Array.from({ length: 40 }, (_, i) => `<section style="break-after:page;font:80px sans-serif">교재 ${i + 1}쪽<div style="margin-top:40px;height:700px;background:repeating-linear-gradient(#fff 0 18px,#222 18px 20px)"></div></section>`).join(""));

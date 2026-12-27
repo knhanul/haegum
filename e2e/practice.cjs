@@ -76,6 +76,20 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
   const clear = () => p.evaluate(() => { window.__sounds.length = 0; });
   const loud = async (ms = 600) => { let m = 0; for (const end = Date.now() + ms; Date.now() < end; ) { m = Math.max(m, await p.evaluate(() => window.__rms())); await sleep(40); } return m; };
 
+  await step("악보 화면이 어떤 창 높이에서도 떨리지 않음", async () => {
+    await go(`/practice/${score.id}`);
+    await p.locator(".bench-sheet svg g.measure").first().waitFor();
+    const shaky = [];
+    for (let h = 420; h <= 1000; h += 20) {
+      await p.setViewportSize({ width: 1920, height: h });
+      await sleep(350); // 바뀐 크기로 한 번 그리는 것은 정상
+      const n = await p.evaluate(async () => { let n = 0; const box = document.querySelector(".bench-sheet"), o = new MutationObserver((l) => { n += l.length; }); o.observe(box, { childList: true, subtree: true }); await new Promise((r) => setTimeout(r, 450)); o.disconnect(); return n; });
+      if (n) shaky.push(`${h}px ${n}회`);
+    }
+    await p.setViewportSize({ width: 1366, height: 768 });
+    assert.deepEqual(shaky, []);
+  });
+
   await step("악보 연습: 재생하면 실제 피아노 음원이 정해진 시각에 나옴", async () => {
     await go(`/practice/${score.id}`);
     await p.locator(".sheet-svg g.note").first().waitFor({ timeout: 20000 });

@@ -89,8 +89,9 @@ export function Sheet(p: Props) {
 
   const byNote = useMemo(() => { const m = new Map<string, Annotation[]>(); for (const a of p.marks) if (a.anchor.note) m.set(a.anchor.note, [...(m.get(a.anchor.note) ?? []), a]); return m; }, [p.marks]);
   if (error) return <div className="p-4"><Failed message={error} retry={() => { setError(""); setTries((n) => n + 1); }} /></div>;
+  // 세로 스크롤바 자리는 늘 비워 둔다. 생겼다 없어지면 폭이 바뀌어 악보를 끝없이 다시 그린다
   return (
-    <div ref={box} className="score-scroll relative h-full overflow-auto bg-white" data-testid="sheet" tabIndex={0} aria-label="악보" style={{ "--rows": rows } as React.CSSProperties}>
+    <div ref={box} className="score-scroll relative h-full overflow-x-auto overflow-y-scroll bg-white" data-testid="sheet" tabIndex={0} aria-label="악보" style={{ "--rows": rows } as React.CSSProperties}>
       {!view && <div className="p-4"><Loading what="악보를 그리는 중입니다" /></div>}
       {view && Array.from({ length: view.pages }, (_, i) => (
         <SheetPage key={`${view.key}-${i}`} n={i + 1} ratio={view.ratio} root={box} load={() => v.call({ op: "page", page: i + 1 })} onReady={paint} p={p} peek={peek} byNote={byNote}
