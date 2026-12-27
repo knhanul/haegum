@@ -284,7 +284,17 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await p.getByLabel("장단 이름").fill("내 굿거리");
     await p.getByRole("button", { name: /^2번째/ }).click();
     await btn("저장").click();
-    await p.getByRole("button", { name: "내 굿거리" }).waitFor();
+    await p.getByRole("button", { name: "내 굿거리", exact: true }).waitFor();
+    // 장단 잇기: 휘모리 한 번 뒤 자진모리로 넘어간다
+    await btn("휘모리 (단모리)").click();
+    await btn("휘모리 (단모리) 이어 붙이기").click();
+    await p.getByLabel("1번째 장단 수").fill("1");
+    await btn("자진모리").click();
+    await btn("자진모리 이어 붙이기").click();
+    await btn("장단 듣기").click();
+    await p.getByRole("heading", { name: "휘모리 (단모리)" }).waitFor();
+    await p.getByRole("heading", { name: "자진모리", exact: true }).waitFor();
+    await btn("멈춤").click();
   });
 
   await step("정간보: 옮기기, 고치기, 되돌리기, 자동 저장, 연습", async () => {

@@ -69,7 +69,7 @@ async function step(name, fn) {
 
   const errors = [];
   const open = async (opts) => {
-    const c = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", ...opts });
+    const c = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), ...opts });
     const p = await c.newPage();
     p.setDefaultTimeout(8000);
     p.on("pageerror", (e) => { errors.push(e.message); if (process.env.ONLY) console.log("page:", e.stack.slice(0, 400)); });
