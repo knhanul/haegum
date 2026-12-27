@@ -21,6 +21,17 @@
 | HAEGUM-15 음정과 박자 | 완료 | `pitch/`, `components/pitch-meter.tsx` | 20센트 → 21센트, 무음 보류, 지연 재기 | 실제 해금 소리 |
 | HAEGUM-16 농현과 강사 비교 | 완료 | `pitch/analyze.ts`, `pages/recording.tsx` | 흔들림 폭과 주기, 영상 구간 번갈아 듣기, 점수 없음 | 실제 해금 소리 |
 
+## 2.1 강의별 악보와 연주 따라 하기
+
+| 항목 | 화면 | 확인 |
+|---|---|---|
+| 강의별 악보 넣기 | 동영상 관리 › 강의별 악보 넣기 | `lesson_scores_test.go`, `e2e/follow.cjs` |
+| 강의에서 바로 보기 | 강의 화면 › 악보 | `e2e/follow.cjs` |
+| 연주 구간 정하기 | 동영상 관리 › 연주 구간 | `e2e/follow.cjs` |
+| 박자 맞추기와 따라 하기 | 연주 따라 하기 | `follow.test.ts`, `e2e/follow.cjs` |
+
+DB 구조는 바뀌지 않아 2.0 으로 바로 되돌릴 수 있습니다.
+
 ## 운영 배포
 
 - 절차: [배포와 운영](operations.md). `deploy.sh <커밋>` 하나로 백업, 앱, 인식 작업기, 개인 파일 대조까지 합니다.

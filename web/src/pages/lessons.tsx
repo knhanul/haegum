@@ -46,7 +46,7 @@ export function Lessons() {
 
   const error = courses.error || lessons.error;
   return (
-    <Page title="강의실">
+    <Page title="강의실" actions={<Link className="btn btn-small" to="/videos">동영상 관리</Link>}>
       {error ? <Failed message={error} retry={() => { courses.reload(); lessons.reload(); }} /> : !lessons.data || !courses.data ? <Loading /> : (
         <>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="과정">

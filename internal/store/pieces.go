@@ -186,6 +186,11 @@ func (d *DB) LessonLinks(ctx context.Context, userID, lessonID string) ([]*Link,
 	return queryAll(ctx, d, scanLink, linkSelect+` AND k.lesson_id = ?2 ORDER BY k.start_ms IS NULL, k.start_ms, k.created_at`, userID, lessonID)
 }
 
+// Clips 는 내가 시작과 끝을 정한 연주 구간이다.
+func (d *DB) Clips(ctx context.Context, userID string) ([]*Link, error) {
+	return queryAll(ctx, d, scanLink, linkSelect+` AND k.user_id = ?1 AND k.start_ms IS NOT NULL AND k.end_ms IS NOT NULL AND json_extract(k.anchor_json, '$.play') ORDER BY c.sort_order, l.sort_order, l.sort_key, k.start_ms`, userID)
+}
+
 type PieceDetail struct {
 	*Piece
 	Sections []*Section `json:"sections"`
@@ -538,7 +543,7 @@ func (d *DB) SaveLink(ctx context.Context, userID, id string, in LinkInput) (str
 	if len(in.Anchor) == 0 {
 		in.Anchor = json.RawMessage("{}")
 	}
-	if err := checkJSON(in.Anchor, 8192); err != nil {
+	if err := checkJSON(in.Anchor, 32<<10); err != nil {
 		return "", err
 	}
 	if err := cleanText("이름", &in.Label, false, 200); err != nil {

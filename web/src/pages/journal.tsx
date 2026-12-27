@@ -10,7 +10,7 @@ import { median } from "../pitch/analyze";
 import { today } from "../practice/routine";
 import { Notes, Studied } from "./my";
 
-export const activityNames: Record<string, string> = { score: "악보 연습", jeonggan: "정간보 연습", tuning: "조율", bowing: "운궁", scale: "운지와 음계", ear: "청음", metronome: "메트로놈", tone: "기준음", jangdan: "장단", recording: "녹음 비교" };
+export const activityNames: Record<string, string> = { score: "악보 연습", follow: "연주 따라 하기", jeonggan: "정간보 연습", tuning: "조율", bowing: "운궁", scale: "운지와 음계", ear: "청음", metronome: "메트로놈", tone: "기준음", jangdan: "장단", recording: "녹음 비교" };
 const colors: Record<string, string> = { score: "#026ef8", jeonggan: "#0b8f53", basics: "#f59f00" };
 const groupOf = (a: string) => (a === "score" || a === "jeonggan" ? a : "basics");
 const ratings = ["", "처음", "더듬더듬", "끝까지", "안정", "외움"];

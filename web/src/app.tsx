@@ -21,6 +21,8 @@ const Edit = lazy(() => import("./pages/edit"));
 const Convert = lazy(() => import("./pages/convert"));
 const PieceView = lazy(() => import("./pages/piece").then((m) => ({ default: m.PiecePage })));
 const Upload = lazy(() => import("./pages/upload").then((m) => ({ default: m.UploadPage })));
+const Follow = lazy(() => import("./pages/follow"));
+const Videos = lazy(() => import("./pages/videos").then((m) => ({ default: m.VideosPage })));
 const Basics = lazy(() => import("./pages/basics"));
 const RecordingView = lazy(() => import("./pages/recording"));
 const SettingsView = lazy(() => import("./pages/settings").then((m) => ({ default: m.SettingsPage })));
@@ -88,11 +90,13 @@ export function App() {
           <Route path="/practice/:id" element={<Practice />} />
           <Route path="/jeonggan/:id" element={<Jeonggan />} />
           <Route path="/jeonggan/:id/practice" element={<PracticeJeonggan />} />
+          <Route path="/follow/:lessonId/:linkId" element={<Follow />} />
           <Route path="/edit/:id" element={<Edit />} />
           <Route path="/convert/:id" element={<Convert />} />
           <Route element={<Shell />}>
             <Route index element={<Home />} />
             <Route path="/lessons" element={<Lessons />} />
+            <Route path="/videos" element={<Videos />} />
             <Route path="/scores" element={<Library />} />
             <Route path="/basics" element={<Basics />} />
             <Route path="/scores/new" element={<Upload />} />

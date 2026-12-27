@@ -21,6 +21,7 @@ import { noteName } from "../music/names";
 import { buildTimeline, type Timeline } from "../music/timeline";
 import { defaultPlan, modeNames, roundBpm, roundPiano, type Mode, type Plan } from "../practice/phase";
 import { useBench, type Accompany, type Bench } from "../practice/use-bench";
+import { clipPath, isClip } from "../practice/follow";
 import { useMarks, type Marks } from "../practice/use-marks";
 
 const modeTips: Record<Mode, string> = {
@@ -371,8 +372,8 @@ function LessonPanel({ piece, scoreId, here, range, label }: { piece: PieceDetai
     <div className="grid gap-3">
       <p className="text-sm text-muted">{label} 연습 중입니다. 강의를 열면 이 자리로 돌아오는 단추가 함께 보입니다.</p>
       <ul className="grid gap-2">{list.map((l) => (
-        <li key={l.id}><Link className="block rounded-xl border border-line p-3 hover:border-blue" to={`/learn/${l.lesson_id}?${l.start_ms !== null ? `t=${l.start_ms}&` : ""}${l.end_ms !== null ? `e=${l.end_ms}&` : ""}practice=${back}`}>
-          <span className="block font-semibold">{l.label || l.lesson_title}</span>
+        <li key={l.id}><Link className="block rounded-xl border border-line p-3 hover:border-blue" to={isClip(l) ? clipPath(l, here) : `/learn/${l.lesson_id}?${l.start_ms !== null ? `t=${l.start_ms}&` : ""}${l.end_ms !== null ? `e=${l.end_ms}&` : ""}practice=${back}`}>
+          <span className="block font-semibold">{isClip(l) ? `연주 따라 하기${l.label ? `: ${l.label}` : ""}` : l.label || l.lesson_title}</span>
           <span className="text-sm text-muted">{l.course_title}{l.lesson_no ? ` ${l.lesson_no}강` : ""}{l.start_ms !== null && ` · ${clock(l.start_ms)}${l.end_ms !== null ? `~${clock(l.end_ms)}` : ""}`}</span>{near(l) && <span className="badge badge-good ml-2">지금 구간</span>}
         </Link></li>
       ))}</ul>

@@ -208,10 +208,29 @@ func (s *Server) practiceRoutes(on func(string, handler)) {
 		id, err := s.db.SaveLink(r.Context(), uid, r.PathValue("id"), in)
 		return ok(w, map[string]string{"id": id}, err)
 	}
+	on("GET /clips", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		v, err := s.db.Clips(r.Context(), uid)
+		return ok(w, v, err)
+	})
 	on("POST /links", saveLink)
 	on("PUT /links/{id}", saveLink)
 	on("DELETE /links/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		return done(w, s.db.DeleteLink(r.Context(), uid, r.PathValue("id")))
+	})
+
+	// 강의별 악보 한꺼번에 넣기. apply 가 없으면 결과만 미리 보여 준다
+	on("POST /lesson-scores/import", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		var in struct {
+			CourseID string               `json:"course_id"`
+			Files    []store.LessonFile   `json:"files"`
+			Choices  []store.LessonChoice `json:"choices"`
+			Apply    bool                 `json:"apply"`
+		}
+		if err := readBig(w, r, &in, 96<<20); err != nil {
+			return err
+		}
+		v, err := s.db.ImportLessonScores(r.Context(), uid, in.CourseID, in.Files, in.Choices, in.Apply)
+		return ok(w, map[string]any{"applied": in.Apply && err == nil, "rows": v}, err)
 	})
 
 	on("POST /files", s.upload)

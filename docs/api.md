@@ -129,6 +129,8 @@ CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
 | GET | `/versions/{id}/xml` | MusicXML |
 | GET, PUT | `/scores/{id}/annotations` | 운지, 줄, 활, 시김새, 메모, 구간 같은 내 표시 |
 | GET, POST, PUT, DELETE | `/lessons/{id}/links`, `/links`, `/links/{id}` | 강의 시각과 악보 마디의 연결 |
+| GET | `/clips` | 내가 정한 연주 구간. 연결의 `anchor.play` 가 참이고 시작과 끝이 있는 것 |
+| POST | `/lesson-scores/import` | `{ course_id, files: [{ name, data(base64) }], choices: [{ name, lesson_ids, skip }], apply }`. `apply` 가 거짓이면 결과만 보여 주고 저장하지 않음 |
 | POST | `/{pieces\|scores\|recordings\|docs}/{id}/restore` | 휴지통에서 되살림 |
 | DELETE | `/trash/{kind}/{id}` | 완전히 지움 |
 
@@ -162,3 +164,7 @@ CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
 | POST | `/conversions/{id}/cancel`, `/conversions/{id}/retry` | 취소, 다시 |
 
 작업기는 `/worker/claim`, `/worker/jobs/{id}/…` 를 `Authorization: Bearer <OMR_WORKER_TOKEN>` 으로 부릅니다. 로그인 쿠키로는 부를 수 없고, 작업기 토큰으로는 다른 API 를 부를 수 없습니다. 기한은 90초이며 소식이 끊기면 다시 줄을 섭니다. 세 번 멈추면 실패로 끝냅니다.
+
+### 연주 구간의 `anchor`
+
+`{ play: true, from, to, once, sync }`. `from`, `to` 는 0부터 센 처음과 끝 마디(없으면 전체), `once` 는 반복 기호를 따르지 않음, `sync` 는 `[마디 차례, 영상 시각 ms]` 의 목록입니다. `sync` 가 없으면 구간 길이를 악보의 박 비율로 나눠 위치를 어림합니다.

@@ -6,12 +6,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,6 +34,8 @@ const usage = `사용법: nuni-music <명령>
   backup  -dir <폴더>       온라인 백업, 무결성 확인, 일 7·주 4·월 3개 보존
   setup-library [-performance <이름>]... [-apply]
                             새 파일 등록과 교재 쪽 연결. -apply 가 없으면 사본에서 해 보고 결과만 보여 줌
+  import-scores -file <ZIP 또는 -> [-course <과정>] [-apply]
+                            강의별 MusicXML 을 소유자의 악보로 넣고 강의에 이음. -file - 는 표준 입력
   verify  -file <백업>      백업 무결성과 내용 개수 확인
   restore -file <백업>      백업 복원. 서버를 멈춘 뒤에 실행. 로그인 세션은 모두 지움
   files-check               개인 악보와 녹음 파일을 DB 와 대조. 없거나 바뀐 파일, 기록 없는 파일을 셈
@@ -54,6 +58,7 @@ func run(cmd string, args []string) error {
 	dir := fset.String("dir", "", "백업 폴더")
 	file := fset.String("file", "", "백업 파일")
 	apply := fset.Bool("apply", false, "실제로 반영")
+	course := fset.String("course", "", "과정 이름")
 	var performances []string
 	fset.Func("performance", "강의가 아니라 연주로 등록할 영상 이름의 낱말들. 여러 번 쓸 수 있음", func(s string) error {
 		performances = append(performances, s)
@@ -130,6 +135,8 @@ func run(cmd string, args []string) error {
 		return fileTools(ctx, cfg, cmd, *dir)
 	case "setup-library":
 		return setupLibrary(ctx, cfg, performances, *apply)
+	case "import-scores":
+		return importScores(ctx, cfg, *file, *course, *apply)
 	case "restore":
 		saved, s, err := store.Restore(ctx, *file, cfg.DataDir, time.Now())
 		if err != nil {
@@ -148,6 +155,63 @@ func run(cmd string, args []string) error {
 		return err
 	}
 	return errors.New(usage)
+}
+
+// importScores 는 화면의 "강의별 악보 넣기"와 같은 일을 서버 안에서 한다.
+func importScores(ctx context.Context, cfg *config.Config, file, course string, apply bool) error {
+	if file == "" {
+		return errors.New("-file 이 필요합니다")
+	}
+	src := io.Reader(os.Stdin)
+	if file != "-" {
+		f, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		src = f
+	}
+	raw, err := io.ReadAll(io.LimitReader(src, 64<<20))
+	if err != nil {
+		return err
+	}
+	db, err := store.Attach(ctx, filepath.Join(cfg.DataDir, store.DBFile))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	user, err := db.OwnerUser(ctx, cfg.OwnerID)
+	if err != nil {
+		return err
+	}
+	id := ""
+	if course != "" {
+		if id, err = db.CourseByTitle(ctx, course); err != nil {
+			return err
+		}
+	}
+	rows, err := db.ImportLessonScores(ctx, user, id, []store.LessonFile{{Name: filepath.Base(file), Data: raw}}, nil, apply)
+	if err != nil {
+		return err
+	}
+	labels, err := db.LessonLabels(ctx)
+	if err != nil {
+		return err
+	}
+	states, count := map[string]string{"new": "새 악보", "replace": "새 판", "same": "그대로", "unmatched": "강의를 찾지 못함", "error": "읽지 못함"}, map[string]int{}
+	for _, r := range rows {
+		names := []string{}
+		for _, l := range r.LessonIDs {
+			names = append(names, labels[l])
+		}
+		count[r.State]++
+		fmt.Printf("%s: %s → %s (%s) %d마디 %s\n", states[r.State], r.Name, r.PieceTitle, strings.Join(names, ", "), r.Measures, r.Error)
+	}
+	fmt.Printf("모두 %d개: 새 악보 %d, 새 판 %d, 그대로 %d, 강의를 찾지 못함 %d, 읽지 못함 %d\n", len(rows), count["new"], count["replace"], count["same"], count["unmatched"], count["error"])
+	if !apply {
+		fmt.Println("미리보기입니다. 반영하려면 -apply 를 붙이세요")
+	}
+	return nil
 }
 
 // setupLibrary 는 먼저 DB 사본에서 끝까지 해 보고, 그 결과에 문제가 없을 때만 실제 DB 에 반영한다.

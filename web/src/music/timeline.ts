@@ -37,8 +37,9 @@ export interface Pulse { start: number; sec: number; accent: 0 | 1 | 2; visit: n
 /** sec 는 악보에 적힌 빠르기로 연주할 때의 초다. 연습 속도는 재생할 때 나눈다 */
 export interface Timeline { visits: Visit[]; notes: PlayNote[]; rests: Rest[]; pulses: Pulse[]; beats: number; sec: number; warnings: string[]; pulse: number; baseBpm: number; toSec: (q: number) => number; toBeat: (s: number) => number }
 
-export function buildTimeline(score: Score, from = 0, to = score.measures.length - 1): Timeline {
-  const { order, warnings } = unroll(score.measures, from, to);
+export function buildTimeline(score: Score, from = 0, to = score.measures.length - 1, once = false): Timeline {
+  // once: 반복 기호를 따르지 않고 적힌 차례대로 한 번만 간다
+  const { order, warnings } = once ? { order: Array.from({ length: to - from + 1 }, (_, i) => from + i), warnings: [] } : unroll(score.measures, from, to);
   const visits: Visit[] = [], segs: { q: number; sec: number; qpm: number }[] = [];
   let q = 0, sec = 0;
   for (const mi of order) {

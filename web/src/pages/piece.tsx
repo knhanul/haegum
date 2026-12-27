@@ -7,6 +7,7 @@ import { bytes, clock, when } from "../lib/format";
 import type { Annotation, Doc, Lesson, Link as LessonLink, PieceDetail, PitchRow, Recording, Score, Version } from "../lib/types";
 import { modeNames, type Mode } from "../practice/phase";
 import { fromScore, newJeonggan, type Jeonggan } from "../music/jeonggan";
+import { clipPath, isClip } from "../practice/follow";
 import { reanchor, withMarks } from "../music/edit";
 import { readScore } from "../music/model";
 import { notationName } from "./library";
@@ -74,7 +75,7 @@ export function PiecePage() {
         <div className="mb-2 flex items-center justify-between gap-2"><h2 className="text-xl">강의</h2><button className="btn btn-small" onClick={() => setLink({ piece_id: id })}>강의 연결</button></div>
         <ul className="grid gap-2 sm:grid-cols-2">{p.links.map((l) => (
           <li key={l.id} className="flex items-center gap-2 rounded-xl border border-line p-3">
-            <Link className="min-w-0 flex-1 hover:text-blue-dark" to={`/learn/${l.lesson_id}?${l.start_ms !== null ? `t=${l.start_ms}&` : ""}${l.end_ms !== null ? `e=${l.end_ms}&` : ""}practice=${encodeURIComponent(l.score_id ? `/practice/${l.score_id}${l.anchor.from !== undefined ? `?from=${l.anchor.from}&to=${l.anchor.to ?? l.anchor.from}` : ""}` : `/pieces/${id}`)}`}><b className="block">{l.label || l.lesson_title}</b><span className="text-sm text-muted">{l.course_title}{l.lesson_no ? ` ${l.lesson_no}강` : ""}{l.start_ms !== null && ` · ${clock(l.start_ms)}${l.end_ms !== null ? `~${clock(l.end_ms)}` : ""}`}</span></Link>
+            <Link className="min-w-0 flex-1 hover:text-blue-dark" to={isClip(l) ? clipPath(l, `/pieces/${id}`) : `/learn/${l.lesson_id}?${l.start_ms !== null ? `t=${l.start_ms}&` : ""}${l.end_ms !== null ? `e=${l.end_ms}&` : ""}practice=${encodeURIComponent(l.score_id ? `/practice/${l.score_id}${l.anchor.from !== undefined ? `?from=${l.anchor.from}&to=${l.anchor.to ?? l.anchor.from}` : ""}` : `/pieces/${id}`)}`}><b className="block">{isClip(l) ? `연주 따라 하기${l.label ? `: ${l.label}` : ""}` : l.label || l.lesson_title}</b><span className="text-sm text-muted">{l.course_title}{l.lesson_no ? ` ${l.lesson_no}강` : ""}{l.start_ms !== null && ` · ${clock(l.start_ms)}${l.end_ms !== null ? `~${clock(l.end_ms)}` : ""}`}</span></Link>
             {l.own && <button className="iconbtn text-muted" aria-label="연결 지우기" onClick={() => void run(() => api("DELETE", `/links/${l.id}`))}>×</button>}
           </li>))}</ul>
       </section>

@@ -62,9 +62,10 @@ export interface Score {
 }
 export interface Link {
   id: string; own: boolean; lesson_id: string; lesson_title: string; lesson_no: number | null; lesson_type: LessonType; course_title: string; video_id: string | null;
-  piece_id: string; piece_title: string; section_id: string | null; score_id: string | null; start_ms: number | null; end_ms: number | null; anchor: { from?: number; to?: number; page?: number }; label: string;
+  piece_id: string; piece_title: string; section_id: string | null; score_id: string | null; start_ms: number | null; end_ms: number | null; anchor: { from?: number; to?: number; page?: number; play?: boolean; once?: boolean; sync?: [number, number][] }; label: string; // play 면 연주 영상 구간이다
 }
 export interface PieceDetail extends Piece { sections: Section[]; scores: Score[]; links: Link[] }
+export interface LessonScore { name: string; title: string; measures: number; lesson_ids: string[]; piece_id: string; piece_title: string; score_id: string; state: "new" | "replace" | "same" | "unmatched" | "error" | "skip"; error?: string; version_id?: string; previous_version_id?: string }
 export interface Version { id: string; score_id: string; no: number; parent_id: string | null; origin: "omr" | "import" | "edit" | "restore" | "midi"; label: string; reviewed: boolean; current: boolean; created_at: number }
 export type MarkKind = "finger" | "string" | "bow" | "slur" | "position" | "ornament" | "yul" | "jangdan" | "memo" | "weak" | "section";
 export interface Anchor { m?: number; b?: number; note?: string; p?: number; to?: number; page?: number; x?: number; y?: number; file?: string }

@@ -182,3 +182,26 @@ body:has(.band) { --band: 44px; padding-top: 44px; }
 .jg-cell.sel { outline: 3px solid var(--color-blue); outline-offset: -3px; }
 .jg-cell.in { background: var(--color-blue-soft); }
 .jg-col.hidden-col .jg-tok { visibility: hidden; }
+
+/* ---- 연주 영상 따라 하기 ---- */
+.follow { position: fixed; inset: var(--band, 0px) 0 0; display: grid; grid-template: "top top" auto "video sheet" auto "panel sheet" minmax(0, 1fr) "bar bar" auto / minmax(320px, 36%) minmax(0, 1fr); background: #fff; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.follow-video { grid-area: video; position: relative; aspect-ratio: 16 / 9; background: #0b0f1a; display: grid; place-items: center; overflow: hidden; min-width: 0; }
+.follow-video video { width: 100%; height: 100%; object-fit: contain; }
+.follow-sheet { grid-area: sheet; min-width: 0; min-height: 0; border-left: 1px solid var(--color-line); }
+.follow-panel { grid-area: panel; min-height: 0; overflow: auto; padding: 14px; background: #fff; }
+@media (max-width: 899px) and (orientation: portrait) {
+  .follow { grid-template: "top" auto "video" auto "sheet" minmax(0, 1fr) "panel" auto "bar" auto / minmax(0, 1fr); }
+  .follow-video { max-height: 32dvh; width: 100%; }
+  .follow-sheet { border-left: 0; }
+  .follow-panel { max-height: 38dvh; border-top: 1px solid var(--color-line); box-shadow: 0 -8px 24px rgb(13 27 61 / 10%); }
+  .follow .bench-bar { justify-content: space-between; gap: 2px; padding: 6px; }
+  .follow .barbtn { min-width: 40px; padding: 0 3px; }
+}
+/* 휴대전화 가로: 영상과 악보를 나란히 두고, 도구는 영상 자리에 겹친다 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .follow { grid-template: "top top" auto "video sheet" minmax(0, 1fr) "bar bar" auto / minmax(0, 38%) minmax(0, 1fr); }
+  .follow-video { aspect-ratio: auto; }
+  .follow-panel { grid-area: video; z-index: 5; }
+  .follow .bench-top { min-height: 40px; }
+  .follow .bench-bar { padding: 2px 8px; }
+}

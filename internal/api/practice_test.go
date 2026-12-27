@@ -387,3 +387,44 @@ func TestMicrophonePolicy(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// 강의별 악보는 미리 본 뒤 넣고, 연주 구간을 정하면 내 목록에만 보인다.
+func TestLessonScoresAndClips(t *testing.T) {
+	e := setup(t)
+	e.login()
+	l := e.oneLesson(600_000)
+	body := func(apply bool) map[string]any {
+		return map[string]any{"course_id": l.CourseID, "apply": apply, "files": []any{map[string]any{"name": "첫 곡.musicxml", "data": fixture(t, "practice.musicxml")}},
+			"choices": []any{map[string]any{"name": "첫 곡.musicxml", "lesson_ids": []string{l.ID}}}}
+	}
+	var out struct {
+		Applied bool
+		Rows    []struct {
+			State   string `json:"state"`
+			PieceID string `json:"piece_id"`
+			ScoreID string `json:"score_id"`
+		}
+	}
+	e.json("POST", "/lesson-scores/import", body(false), 200, &out)
+	if out.Applied || len(out.Rows) != 1 || out.Rows[0].State != "new" {
+		t.Fatalf("%+v", out)
+	}
+	var clips []struct{ ID string }
+	e.json("GET", "/lessons/"+l.ID+"/links", nil, 200, &clips)
+	if len(clips) != 0 {
+		t.Fatal("미리보기가 남음")
+	}
+	e.json("POST", "/lesson-scores/import", body(true), 200, &out)
+	if !out.Applied {
+		t.Fatalf("%+v", out)
+	}
+	link := map[string]any{"lesson_id": l.ID, "piece_id": out.Rows[0].PieceID, "score_id": out.Rows[0].ScoreID, "start_ms": 1000, "end_ms": 9000, "anchor": map[string]any{"play": true, "sync": [][2]int{{0, 1200}}}}
+	e.json("POST", "/links", link, 200, nil)
+	delete(link, "anchor") // 설명 구간은 연주 구간이 아니다
+	e.json("POST", "/links", link, 200, nil)
+	e.json("GET", "/clips", nil, 200, &clips)
+	if len(clips) != 1 {
+		t.Fatal("연주 구간", len(clips))
+	}
+	e.json("POST", "/lesson-scores/import", map[string]any{"course_id": "없음", "files": []any{}}, 400, nil)
+}

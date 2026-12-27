@@ -104,6 +104,15 @@ docker compose exec -T haegum /nuni-music setup-library -performance "반달 5�
 - 새 파일만 등록합니다. 바뀌거나 없어진 파일, 중복과 이동 후보는 건너뛰고 이유를 알려 줍니다. 이 항목은 화면에서 정합니다.
 - 이미 등록한 강의와 이미 그 교재가 연결된 강의는 고치지 않으므로 다시 실행해도 됩니다.
 
+## 화면 없이 강의별 악보 넣기
+
+"동영상 관리 › 강의별 악보 넣기"와 같은 일을 서버에서 합니다. 악보는 소유자 계정에 들어가고 다른 관리자에게는 보이지 않습니다. 이미 넣은 파일은 건너뛰므로 다시 실행해도 됩니다.
+
+```sh
+docker exec -i haegum /nuni-music import-scores -course 중급 -file - < 악보.zip          # 미리보기
+docker exec -i haegum /nuni-music import-scores -course 중급 -file - -apply < 악보.zip   # 실제 반영
+```
+
 ## 백업과 복원
 
 - 매일 04:20 에 `/srv/haegum/backups/daily` 에 온라인 백업을 만들고 무결성을 확인합니다. 일 7개, 주 4개, 월 3개를 남깁니다.

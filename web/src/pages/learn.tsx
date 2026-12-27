@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { api, useGet } from "../lib/api";
+import { api, get, useGet } from "../lib/api";
 import { clock, duration } from "../lib/format";
 import { usePlayer } from "../lib/use-player";
-import type { Layout, Lesson, LessonDocument, Link as ScoreLink, Note } from "../lib/types";
+import type { Layout, Lesson, LessonDocument, Link as ScoreLink, Note, PieceDetail } from "../lib/types";
 import { useSession } from "../app";
 import { Controls } from "../components/controls";
 import { lessonLabel } from "../components/lesson-row";
 import { NotesPanel } from "../components/notes";
 import { closePdf, PdfView } from "../components/pdf-view";
 import { Confirm, Failed, Loading, Star, useTitle } from "../components/ui";
+import { clipPath, isClip } from "../practice/follow";
 import { LinkModal } from "./piece";
+
+const LessonSheet = lazy(() => import("../components/lesson-sheet"));
 
 export default function Learn() {
   const { id } = useParams();
@@ -34,6 +37,12 @@ function Study({ lesson }: { lesson: Lesson }) {
   const notes = useGet<Note[]>(`/lessons/${lesson.id}/notes`);
   const links = useGet<ScoreLink[]>(`/lessons/${lesson.id}/links`);
   const [link, setLink] = useState<Partial<ScoreLink> | null>(null), [drop, setDrop] = useState("");
+  // 이 강의에 이은 연주용 악보. 같은 악보의 연주 구간은 다른 강의에서 정했어도 함께 보인다
+  const playable = useMemo(() => [...new Map((links.data ?? []).filter((l) => l.own && l.score_id).map((l) => [l.score_id!, l])).values()], [links.data]);
+  const [clips, setClips] = useState<ScoreLink[]>([]), [source, setSourceState] = useState(() => localStorage.getItem("learn.source") ?? "sheet");
+  const setSource = (v: string) => { setSourceState(v); try { localStorage.setItem("learn.source", v === "book" ? "book" : "sheet"); } catch { /* 저장하지 못해도 고를 수 있다 */ } };
+  const piecesKey = [...new Set(playable.map((l) => l.piece_id))].join();
+  useEffect(() => { let live = true; if (piecesKey) Promise.all(piecesKey.split(",").map((x) => get<PieceDetail>(`/pieces/${x}`))).then((l) => { if (live) setClips(l.flatMap((x) => x.links).filter(isClip)); }, () => {}); return () => { live = false; }; }, [piecesKey, links.data]);
   const siblings = useGet<Lesson[]>(`/courses/${lesson.course_id}/lessons`);
   const [layout, setLayoutState] = useState<Layout>(params.get("view") === "score" ? "score" : settings.layout);
   const [tab, setTab] = useState<Tab>("score");
@@ -57,6 +66,8 @@ function Study({ lesson }: { lesson: Lesson }) {
     pageTimer.current = setTimeout(() => { api("PUT", `/lesson-documents/${doc.id}/position`, { page: n }).catch(() => {}); }, 400);
   };
 
+  const sheetId = source === "book" && doc ? null : playable.some((l) => l.score_id === source) ? source : playable[0]?.score_id ?? null;
+  const seekMs = useCallback((ms: number) => p.seek(ms / 1000), [p.seek]);
   const setLayout = (l: Layout) => { setLayoutState(l); saveSettings({ layout: l }); if (l === "score" || l === "score_only") setTab("score"); };
   const note = useCallback(() => {
     setNoteAt(p.now());
@@ -179,7 +190,17 @@ function Study({ lesson }: { lesson: Lesson }) {
             <span className="ml-auto lg:hidden"><CompleteButton done={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })} /></span>
           </div>
           <div className="panel-body" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-            {tab === "score" && (docs.error ? <div className="p-4"><Failed message={docs.error} retry={docs.reload} /></div> : !docs.data ? null : !doc ? (
+            {tab === "score" && playable.length > 0 && (
+              <div className="flex h-full flex-col">
+                {(doc || playable.length > 1) && <div className="flex flex-none gap-1.5 overflow-x-auto border-b border-line p-1.5" role="group" aria-label="볼 악보">
+                  {playable.map((l) => <button key={l.score_id} className="chip chip-small flex-none" aria-pressed={sheetId === l.score_id} onClick={() => setSource(l.score_id!)}>{playable.length > 1 ? l.piece_title : "연주용 악보"}</button>)}
+                  {docs.data?.map((d, i) => <button key={d.id} className="chip chip-small flex-none" aria-pressed={!sheetId && docIndex === i} onClick={() => { setDocIndex(i); setSource("book"); }}>{docs.data!.length > 1 ? `교재 ${d.start_page}~${d.end_page}쪽` : "교재"}</button>)}
+                </div>}
+                <div className="min-h-0 flex-1">{sheetId ? <Suspense fallback={<div className="p-4"><Loading /></div>}><LessonSheet key={sheetId} scoreId={sheetId} lessonId={lesson.id} clips={clips.filter((c) => c.score_id === sheetId)} now={p.now} playing={p.playing} seek={seekMs} /></Suspense>
+                  : doc && <PdfView documentId={doc.document_id} pageCount={doc.page_count} page={page} onPage={setPage} start={doc.start_page} score={doc.score_page} expanded={expanded || full} onExpand={expand} />}</div>
+              </div>
+            )}
+            {tab === "score" && playable.length === 0 && links.data && (docs.error ? <div className="p-4"><Failed message={docs.error} retry={docs.reload} /></div> : !docs.data ? null : !doc ? (
               <div className="p-6 text-center text-muted"><p>이 강의에 연결된 교재가 없습니다.</p><Link className="btn mt-4" to={`/settings?lesson=${lesson.id}`}>교재 연결하기</Link></div>
             ) : (
               <div className="flex h-full flex-col">
@@ -195,18 +216,20 @@ function Study({ lesson }: { lesson: Lesson }) {
               <div className="grid gap-3 p-3">
                 <p className="text-sm text-muted">지금 보는 자리를 기억해 두고, 연습 화면에서 이 시각으로 돌아올 수 있습니다.</p>
                 {links.error && <Failed message={links.error} retry={links.reload} />}
-                <ul className="grid gap-2">{links.data?.map((l) => { const q = l.anchor.from !== undefined ? `from=${l.anchor.from}&to=${l.anchor.to ?? l.anchor.from}&` : ""; return (
+                <ul className="grid gap-2">{links.data?.filter((l) => l.own || !playable.some((x) => x.piece_id === l.piece_id)).map((l) => { const q = l.anchor.from !== undefined ? `from=${l.anchor.from}&to=${l.anchor.to ?? l.anchor.from}&` : ""; return (
                   <li key={l.id} className="rounded-xl border border-line p-3">
                     <b className="block">{l.label || l.piece_title}</b>
                     <span className="text-sm text-muted">{[l.label && l.piece_title, l.start_ms !== null && `${clock(l.start_ms)}${l.end_ms !== null ? `~${clock(l.end_ms)}` : ""}`, l.anchor.from !== undefined && `${l.anchor.from + 1}~${(l.anchor.to ?? l.anchor.from) + 1}마디`].filter(Boolean).join(" · ")}</span>
                     <span className="mt-2 flex flex-wrap gap-2">
+                      {isClip(l) && <Link className="btn btn-small btn-primary" to={clipPath(l, `/learn/${lesson.id}`)}>연주 따라 하기</Link>}
                       <Link className="btn btn-small btn-primary" to={l.score_id ? `/practice/${l.score_id}?${q}back=${encodeURIComponent(`/learn/${lesson.id}`)}` : `/pieces/${l.piece_id}`} onClick={(ev) => { if (!l.score_id || ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); void nav(`/practice/${l.score_id}?${q}back=${encodeURIComponent(`/learn/${lesson.id}?t=${p.now()}${p.loop.b !== null ? `&a=${Math.round(p.loop.a! * 1000)}&e=${Math.round(p.loop.b * 1000)}` : ""}`)}`); }}>이 악보로 연습</Link>
                       {l.start_ms !== null && <button className="btn btn-small" onClick={() => p.range(l.start_ms! / 1000, l.end_ms === null ? null : l.end_ms / 1000)}>{l.end_ms !== null ? "구간 반복해 보기" : "이 시각 보기"}</button>}
-                      {l.own && <><button className="btn btn-small" onClick={() => setLink(l)}>고치기</button><button className="btn btn-small text-loop" onClick={() => setDrop(l.id)}>지우기</button></>}
+                      {l.own && <>{isClip(l) ? <Link className="btn btn-small" to={`/videos?lesson=${lesson.id}&clip=${l.id}`}>고치기</Link> : <button className="btn btn-small" onClick={() => setLink(l)}>고치기</button>}<button className="btn btn-small text-loop" onClick={() => setDrop(l.id)}>지우기</button></>}
                     </span>
                   </li>); })}</ul>
                 {links.data?.length === 0 && <p className="py-4 text-center text-muted">이 강의와 이은 악보가 없습니다.</p>}
                 <button className="btn" onClick={() => setLink({ lesson_id: lesson.id, start_ms: p.loop.a !== null ? Math.round(p.loop.a * 1000) : Math.round(p.now()), end_ms: p.loop.a !== null && p.loop.b !== null ? Math.round(p.loop.b * 1000) : null })}>{p.loop.b !== null ? "반복 구간을 악보와 잇기" : "지금 시각을 악보와 잇기"}</button>
+                {v && <Link className="btn" to={`/videos?lesson=${lesson.id}`}>연주 구간 정하기</Link>}
               </div>
             )}
             {tab === "notes" && (notes.data

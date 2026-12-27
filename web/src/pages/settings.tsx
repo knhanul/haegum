@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, get, useGet } from "../lib/api";
 import { bytes, clock, plain, when } from "../lib/format";
 import type { AdminFile, Course, Lesson, LessonDocument, ScanItem, ScanRun, StorageStatus, Suggestion } from "../lib/types";
@@ -23,6 +23,7 @@ export function SettingsPage() {
       <div className="mb-8 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>
       {tab === "sound" && <SoundSettings />}{tab === "haegum" && <HaegumSettings />}{tab === "keys" && <KeySettings />}{tab === "trash" && <Trash />}{tab === "convert" && <ConverterSettings />}
       {tab === "library" && <div className="grid gap-12">
+        <p className="-mb-6 flex flex-wrap items-center gap-2 text-muted">연주 구간을 정하거나 강의별 악보를 넣으려면 <Link className="btn btn-small" to="/videos">동영상 관리</Link></p>
         <Storage onApplied={changed} />
         <Courses key={`c${version}`} />
         <LessonEditor key={`l${version}`} initial={params.get("lesson")} />
