@@ -1,4 +1,4 @@
-import { cpSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -16,8 +16,21 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+// 피아노 음원(CC BY 3.0, docs/licenses.md). 이름의 # 은 주소에서 불편해 s 로 바꾼다
+function pianoSamples(): Plugin {
+  const from = fileURLToPath(new URL("./node_modules/@audio-samples/piano-mp3-velocity8/audio/", import.meta.url));
+  return {
+    name: "piano-samples",
+    apply: "build",
+    writeBundle({ dir }) {
+      mkdirSync(`${dir}/audio/piano`, { recursive: true });
+      for (const f of readdirSync(from).filter((x) => x.endsWith(".mp3"))) cpSync(from + f, `${dir}/audio/piano/${f.replace("v8", "").replace("#", "s")}`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfjsAssets()],
+  plugins: [react(), tailwindcss(), pdfjsAssets(), pianoSamples()],
   build: { target: ["es2022", "safari16.4"], assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
   server: { proxy: { "/api": "http://127.0.0.1:3180", "/auth": "http://127.0.0.1:3180", "/login": "http://127.0.0.1:3180" } },
 });

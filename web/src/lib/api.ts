@@ -9,6 +9,7 @@ export class ApiError extends Error {
 
 let csrf = "";
 export const setCsrf = (v: string) => { csrf = v; };
+export const csrfToken = () => csrf;
 
 /** 세션이 끝났을 때 앱 전체를 비우도록 알린다 */
 export const sessionLost = new EventTarget();

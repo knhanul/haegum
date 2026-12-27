@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Verovio 악보 글자. 엄격한 CSP 에서 SVG 안의 style 을 쓰지 않으려고 따로 준다 (SIL OFL 1.1) */
+@font-face { font-family: Leipzig; src: url("./assets/leipzig.woff2") format("woff2"); }
+
 /* 누니 포탈과 누니 ID 화면에서 쓰는 색 */
 @theme {
   --color-blue: #026ef8;
@@ -38,6 +41,15 @@
   .badge-good { background: #dff5e9; color: #0b6b40; }
   .badge-bad { background: #fde6e6; color: #a42525; }
   .chip { min-height: 40px; padding: 4px 14px; border-radius: 20px; background: var(--color-tint); font-weight: 600; white-space: nowrap; }
+  .chip-small { min-height: 38px; padding: 3px 12px; font-size: 15px; }
+  .step { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 1px solid #c9d0dc; border-radius: 10px; background: #fff; font-weight: 700; }
+  .step:hover { border-color: var(--color-blue); }
+  .step:disabled { opacity: 0.4; }
+  .card { padding: 20px; border: 1px solid var(--color-line); border-radius: 16px; background: #fff; }
+  .iconbtn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; }
+  .iconbtn:hover { background: var(--color-tint); }
+  .iconbtn:disabled { opacity: 0.4; }
+  .iconbtn[aria-pressed="true"] { background: var(--color-blue-soft); color: var(--color-blue-dark); }
   .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--color-ink); color: #fff; }
 }
 
@@ -102,3 +114,62 @@
 
 .sheet { touch-action: pan-x pan-y; overflow: auto; scrollbar-gutter: stable; background: #dfe3ea; }
 .sheet canvas { display: block; margin: 0 auto; background: #fff; transform-origin: 0 0; }
+
+/* ---- 연주용 악보 ---- */
+.sheet-svg svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sheet-svg g.note, .sheet-svg g.rest { cursor: pointer; }
+.sheet-svg g.page-margin { fill: currentColor; }
+.sheet-svg path, .sheet-svg polyline { stroke: currentColor; }
+.sheet-svg path, .sheet-svg polyline, .sheet-svg ellipse, .sheet-svg polygon { stroke-linejoin: round; }
+.sheet-svg .lit, .sheet-svg .lit * { color: var(--color-blue); fill: var(--color-blue); stroke: var(--color-blue); }
+.sheet-svg text { font-family: var(--font-sans); }
+.sheet-svg [font-family='Leipzig'] { font-family: Leipzig; }
+.sheet-svg g.tempo, .sheet-svg g.ending, .sheet-svg g.fing { font-weight: 700; }
+.sheet-svg g.dir, .sheet-svg g.dynam { font-style: italic; }
+.mark-above, .mark-below { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); pointer-events: none; font-size: 14px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.mark-below { font-weight: 600; font-size: 13px; color: var(--color-blue-dark); }
+.fing { min-width: 18px; text-align: center; }
+.fing.ring { border: 1.5px solid currentColor; border-radius: 50%; line-height: 16px; height: 19px; width: 19px; }
+
+/* ---- 통합 연습 화면 ---- */
+.bench { position: fixed; inset: 0; display: grid; grid-template: "top top" auto "sheet panel" minmax(0, 1fr) "bar bar" auto / minmax(0, 1fr) minmax(300px, 25%); background: #fff; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.bench[data-panel="closed"] { grid-template-columns: minmax(0, 1fr) 0; }
+.bench[data-panel="closed"] .bench-panel { display: none; }
+.bench-top { grid-area: top; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 2px 8px; border-bottom: 1px solid var(--color-line); }
+.bench-sheet { grid-area: sheet; min-width: 0; min-height: 0; position: relative; }
+.bench-panel { grid-area: panel; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--color-line); background: #fff; }
+.bench-panel-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+.bench-bar { grid-area: bar; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--color-line); background: #fff; }
+.playbtn { display: grid; place-items: center; width: 64px; height: 56px; border-radius: 16px; background: var(--color-blue); color: #fff; }
+.playbtn:hover { background: var(--color-blue-dark); }
+.barbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 56px; height: 56px; padding: 0 6px; border-radius: 12px; font-size: 12px; font-weight: 600; line-height: 1.3; }
+.barbtn:hover { background: var(--color-tint); }
+.barbtn[aria-pressed="true"] { background: var(--color-blue-soft); color: var(--color-blue-dark); }
+.barbtn.rec[aria-pressed="true"] { background: #fde6e6; color: #a42525; }
+.barbtn:disabled { opacity: 0.4; }
+@media (max-width: 899px) and (orientation: portrait) {
+  .bench { grid-template: "top" auto "sheet" minmax(0, 1fr) "panel" auto "bar" auto / minmax(0, 1fr); }
+  .bench[data-panel="closed"] { grid-template-columns: minmax(0, 1fr); }
+  .bench-panel { height: 46dvh; border-left: 0; border-top: 1px solid var(--color-line); box-shadow: 0 -8px 24px rgb(13 27 61 / 10%); }
+  .bench-bar { justify-content: space-between; gap: 2px; padding: 6px 6px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .bench { grid-template-columns: minmax(0, 1fr) minmax(280px, 34%); }
+  .bench-top { min-height: 40px; }
+  .bench-top .iconbtn { width: 38px; height: 38px; }
+  .bench-bar { padding: 2px 8px; }
+  .playbtn, .barbtn { height: 44px; }
+}
+/* 정간보 */
+.jg { display: flex; flex-direction: row-reverse; gap: 14px; align-items: flex-start; padding: 16px; width: max-content; min-width: 100%; }
+.jg-col { display: flex; flex-direction: column; border: 2px solid var(--color-ink); background: #fff; }
+.jg-cell { position: relative; width: var(--jg, 74px); height: var(--jgh, 64px); border-bottom: 1px solid #aeb7c7; display: flex; flex-direction: column; justify-content: space-evenly; }
+.jg-cell:last-child { border-bottom: 0; }
+.jg-cell.group { border-bottom: 2px solid var(--color-ink); }
+.jg-row { display: flex; justify-content: space-evenly; align-items: center; line-height: 1; }
+.jg-tok { position: relative; display: inline-flex; align-items: center; font-weight: 700; font-family: "Noto Serif KR", "Apple Myungjo", Batang, serif; }
+.jg-tok .oct { font-size: 0.55em; margin-right: 1px; }
+.jg-tok.lit, .jg-cell .lit { color: #fff; background: var(--color-blue); border-radius: 6px; box-shadow: 0 0 0 3px var(--color-blue); }
+.jg-cell.sel { outline: 3px solid var(--color-blue); outline-offset: -3px; }
+.jg-cell.in { background: var(--color-blue-soft); }
+.jg-col.hidden-col .jg-tok { visibility: hidden; }
