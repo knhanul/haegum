@@ -113,6 +113,28 @@ docker exec -i haegum /nuni-music import-scores -course 중급 -file - < 악보.
 docker exec -i haegum /nuni-music import-scores -course 중급 -file - -apply < 악보.zip   # 실제 반영
 ```
 
+## 스마트폰용 영상 만들기
+
+원본(4K 또는 1080p)은 모바일망에서 끊기므로 720p 와 480p 변환본을 미리 만들어 둡니다. 변환본은 강의 폴더 안의 숨은 폴더 `.mobile/v1` 에 두고, 앱은 원본과 같은 읽기 전용 마운트로 읽습니다. 원본은 고치지 않습니다. 변환본이 없는 강의는 원본으로 재생되므로 변환하는 동안에도 사이트를 쓸 수 있습니다.
+
+`<쓰기 가능한 강의 폴더>` 는 같은 NAS 폴더를 쓰기 가능하게 마운트한 자리입니다. 변환 컨테이너에는 그 안의 `.mobile/v1` 만 쓰기로 붙입니다.
+
+```sh
+cd /srv/haegum
+docker build -t haegum-mobile app/deploy/mobile
+docker exec haegum /nuni-music mobile-list > mobile-list.tsv
+mkdir -p "<쓰기 가능한 강의 폴더>/.mobile/v1"
+docker run -d --name haegum-mobile --network none --restart on-failure:3 \
+  --cpus 2 --cpu-shares 128 --memory 1500m --memory-swap 1500m --cap-drop ALL --security-opt no-new-privileges \
+  -v /srv/haegum/nas/lectures:/in:ro -v "<쓰기 가능한 강의 폴더>/.mobile/v1":/out -v "$PWD/mobile-list.tsv":/list.tsv:ro \
+  haegum-mobile
+docker logs -f haegum-mobile
+```
+
+- `-e LIMIT=1` 을 붙이면 하나만 만들고 끝납니다.
+- `docker stop haegum-mobile` 로 멈추고 `docker start haegum-mobile` 로 이어서 합니다. 끝난 영상은 건너뜁니다.
+- 강의를 더하거나 원본을 바꾸면 스캔을 반영한 뒤 목록을 새로 만들어 다시 실행합니다.
+
 ## 백업과 복원
 
 - 매일 04:20 에 `/srv/haegum/backups/daily` 에 온라인 백업을 만들고 무결성을 확인합니다. 일 7개, 주 4개, 월 3개를 남깁니다.

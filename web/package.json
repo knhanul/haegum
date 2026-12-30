@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@audio-samples/piano-mp3-velocity8": "^1.0.5",
+    "hls.js": "^1.7.5",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

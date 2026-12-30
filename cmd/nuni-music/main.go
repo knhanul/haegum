@@ -36,6 +36,7 @@ const usage = `사용법: nuni-music <명령>
                             새 파일 등록과 교재 쪽 연결. -apply 가 없으면 사본에서 해 보고 결과만 보여 줌
   import-scores -file <ZIP 또는 -> [-course <과정>] [-apply]
                             강의별 MusicXML 을 소유자의 악보로 넣고 강의에 이음. -file - 는 표준 입력
+  mobile-list               스마트폰용으로 변환할 영상 목록. deploy/mobile/transcode.sh 가 읽음
   verify  -file <백업>      백업 무결성과 내용 개수 확인
   restore -file <백업>      백업 복원. 서버를 멈춘 뒤에 실행. 로그인 세션은 모두 지움
   files-check               개인 악보와 녹음 파일을 DB 와 대조. 없거나 바뀐 파일, 기록 없는 파일을 셈
@@ -135,6 +136,17 @@ func run(cmd string, args []string) error {
 		return fileTools(ctx, cfg, cmd, *dir)
 	case "setup-library":
 		return setupLibrary(ctx, cfg, performances, *apply)
+	case "mobile-list":
+		db, err := store.Attach(ctx, filepath.Join(cfg.DataDir, store.DBFile))
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		list, err := db.MobileSources(ctx)
+		for _, m := range list {
+			fmt.Printf("%s\t%d\t%s\n", media.MobileKey(m.ID, m.Size, m.MtimeMS), m.DurationMS, m.Path)
+		}
+		return err
 	case "import-scores":
 		return importScores(ctx, cfg, *file, *course, *apply)
 	case "restore":

@@ -469,6 +469,45 @@ func TestSecureCookies(t *testing.T) {
 
 // ---- 스트리밍 ----
 
+func TestMobileVideo(t *testing.T) {
+	e := setup(t)
+	e.write("중급/중급1강.mp4", []byte("원본"))
+	e.login()
+	e.apply(e.scan())
+	id := e.lessons()[0].Video.ID
+	url := "/api/v1/videos/" + id + "/hls/"
+	if res, _ := e.do("HEAD", url+"master.m3u8", nil); res.StatusCode != 404 {
+		t.Errorf("변환 전 = %d", res.StatusCode)
+	}
+	m, err := e.db.PlayableVideo(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := ".mobile/v1/" + media.MobileKey(m.ID, m.Size, m.MtimeMS) + "/"
+	e.write(dir+"master.m3u8", []byte("#EXTM3U\n"))
+	e.write(dir+"480.mp4", []byte("0123456789"))
+	e.write(dir+"secret.txt", []byte("x"))
+	if res, body := e.do("GET", url+"master.m3u8", nil); res.StatusCode != 200 || string(body) != "#EXTM3U\n" || res.Header.Get("Content-Type") != "application/vnd.apple.mpegurl" {
+		t.Errorf("재생 목록 = %d %q %v", res.StatusCode, body, res.Header)
+	}
+	if res, body := e.do("GET", url+"480.mp4", nil, "Range", "bytes=2-4"); res.StatusCode != 206 || string(body) != "234" {
+		t.Errorf("조각 = %d %q", res.StatusCode, body)
+	}
+	for _, name := range []string{"secret.txt", "720.mp4", "..%2f..%2f..%2f중급%2f중급1강.mp4"} {
+		if res, _ := e.do("GET", url+name, nil); res.StatusCode != 404 {
+			t.Errorf("%s = %d", name, res.StatusCode)
+		}
+	}
+	// 변환본은 새 영상으로 등록되지 않는다
+	if run := e.scan(); run.Counts["found"] != 1 {
+		t.Errorf("스캔 = %+v", run.Counts)
+	}
+	e.newBrowser()
+	if res, _ := e.do("GET", url+"480.mp4", nil); res.StatusCode != 401 {
+		t.Errorf("로그인 없이 = %d", res.StatusCode)
+	}
+}
+
 func TestStreaming(t *testing.T) {
 	e := setup(t)
 	data := make([]byte, 3<<20+123)

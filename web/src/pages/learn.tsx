@@ -4,6 +4,7 @@ import { api, get, useGet } from "../lib/api";
 import { clock, duration } from "../lib/format";
 import { usePhone } from "../lib/phone";
 import { usePlayer } from "../lib/use-player";
+import { qualityNames, type Quality } from "../lib/video-source";
 import type { Layout, Lesson, LessonDocument, Link as ScoreLink, Note, PieceDetail } from "../lib/types";
 import { useSession } from "../app";
 import { Controls, PhoneControls } from "../components/controls";
@@ -143,6 +144,7 @@ function Study({ lesson }: { lesson: Lesson }) {
         </header>
         {actionsAt && <Modal title={lesson.title} onClose={() => setActionsAt(false)}><div className="grid gap-5">
           <div><p className="mb-2 font-medium">화면 배치</p><div className="grid grid-cols-2 gap-2" role="group" aria-label="화면 배치">{layouts.map(([k, label]) => <button key={k} className="chip min-h-12 rounded-xl" aria-pressed={layout === k} onClick={() => { setLayout(k); setActionsAt(false); }}>{({ split: "영상과 악보", video: "영상만", score: "악보 크게", score_only: "악보만 (소리는 계속)" } as Record<Layout, string>)[k] ?? label}</button>)}</div></div>
+          {v && <div><p className="mb-2 font-medium">화질</p><div className="grid grid-cols-4 gap-2" role="group" aria-label="화질">{(["auto", "480", "720", "original"] as Quality[]).map((q) => <button key={q} className="chip min-h-12 rounded-xl px-1 text-sm" aria-pressed={p.quality === q} onClick={() => { p.setQuality(q); setActionsAt(false); }}>{qualityNames[q]}</button>)}</div>{p.mobile === false && p.quality !== "original" && <p className="mt-2 text-sm text-muted">스마트폰용 영상을 아직 만들지 않아 원본으로 재생합니다.</p>}</div>}
           <div className="grid grid-cols-2 gap-2"><button className="btn" onClick={() => p.mark({ favorite: !p.progress.favorite })}>{p.progress.favorite ? "★ 즐겨찾기 빼기" : "☆ 즐겨찾기"}</button><button className="btn" aria-pressed={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })}>{p.progress.completed ? "완료 취소" : "완료로 표시"}</button>{v && <button className="btn" onClick={() => { setActionsAt(false); p.fullscreen(); }}>영상 전체화면</button>}<Link className="btn" to={`/videos?lesson=${lesson.id}`}>연주 구간</Link></div>
           <div className="grid gap-2">{next && <Link className="btn justify-between" to={`/learn/${next.id}`}><span className="truncate">다음: {next.title}</span><Icon name="right" size={18} /></Link>}{prev && <Link className="btn justify-between" to={`/learn/${prev.id}`}><span className="truncate">이전: {prev.title}</span><Icon name="right" size={18} /></Link>}</div>
           <p className="text-sm text-muted">{Math.floor(p.progress.percent)}% 시청 · 실제 연습 {duration(p.progress.practice_ms)}</p>

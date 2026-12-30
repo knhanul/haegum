@@ -36,6 +36,17 @@ function video(to, seconds, title, size = "320x180", fps = 5) {
   fs.copyFileSync(file, to);
 }
 
+function noisy(to) {
+  const file = path.join(cache, "noisy-4k-60.mp4");
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.mkdirSync(cache, { recursive: true });
+  if (!fs.existsSync(file)) {
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30,noise=alls=12:allf=t,scale=3840:2160", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "60", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "3700k", "-maxrate", "4500k", "-bufsize", "8M", "-pix_fmt", "yuv420p", "-c:a", "aac", file + ".tmp.mp4"]);
+    fs.renameSync(file + ".tmp.mp4", file);
+  }
+  fs.copyFileSync(file, to);
+}
+
 let passed = 0;
 async function step(name, fn) {
   if (process.env.STEP && passed >= 4 && !/등록/.test(name) && !new RegExp(process.env.STEP).test(name)) return; // 고치는 동안 일부만 돌린다
@@ -54,7 +65,8 @@ async function step(name, fn) {
   video(path.join(nas, "중급", "중급1강.mp4"), 2760, "1");
   video(path.join(nas, "중급", "중급2강.mp4"), 20, "2", "1280x720", 30);
   video(path.join(nas, "중급", "[A Whole New World]4강 2파트 악보 리딩 및 총정리.mp4"), 30, "4");
-  video(path.join(nas, "고급", "고급1강.mp4"), 25, "5");
+  if (process.env.ONLY === "slow") noisy(path.join(nas, "고급", "고급1강.mp4")); // 실제 중급 강의처럼 4K, 약 3.7Mbps
+  else video(path.join(nas, "고급", "고급1강.mp4"), 25, "5");
   video(path.join(nas, "노니다", "모임.mp4"), 5, "6");
   // 스크롤바가 자리를 차지하는 실제 PC 와 같게 본다. 숨기면 폭이 오가는 문제를 놓친다
   const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
@@ -131,7 +143,22 @@ async function step(name, fn) {
     await shot(pc, "04-settings");
   });
 
+  // 중급 2강만 스마트폰용으로 변환한다. 나머지 강의는 원본으로 재생되어야 한다
+  const mobile = path.join(nas, ".mobile", "v1");
+  const transcode = (lines) => { const list = path.join(tmp, "list.tsv"); fs.mkdirSync(mobile, { recursive: true }); fs.writeFileSync(list, lines.join("\n") + "\n"); return execFileSync("sh", [path.join(root, "deploy", "mobile", "transcode.sh")], { env: { PATH: process.env.PATH, IN: nas, OUT: mobile, LIST: list }, encoding: "utf8" }); };
+  await step("스마트폰용 영상 변환, 다시 실행하면 건너뜀", async () => {
+    const all = execFileSync(bin, ["mobile-list"], { env, encoding: "utf8" }).trim().split("\n");
+    assert.equal(all.length, 4);
+    const one = all.filter((l) => l.includes(process.env.ONLY === "slow" ? "고급1강" : "중급2강"));
+    assert.match(transcode(one), /만든 것 1, 이미 있던 것 0, 실패 0/);
+    assert.match(transcode(one), /만든 것 0, 이미 있던 것 1, 실패 0/);
+    assert.throws(() => transcode(["x\t1000\t중급/없는 파일.mp4"]), "없는 원본은 실패로 끝나야 함");
+    assert.throws(() => transcode([one[0].replace(/\t\d+\t/, "\t90000\t").replace(/^/, "y")]), "길이가 다르면 실패로 끝나야 함");
+    assert.deepEqual(fs.readdirSync(mobile), [one[0].split("\t")[0]], "실패한 것은 남지 않음");
+  });
+
   const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, spawnTool, get lessons() { return lessons; } };
+  if (process.env.ONLY === "slow") { await require("./slow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "scores") { await require("./scores.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "follow") { await require("./follow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "phone") { await require("./phone.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
