@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Sheet, type SheetHandle } from "../components/sheet";
-import { Check, Chips, Failed, Icon, Loading, Stepper, useTitle } from "../components/ui";
+import { BenchPanel, Pill } from "../components/tool";
+import { usePhone } from "../lib/phone";
+import { Check, Chips, Failed, Icon, Loading, Modal, Stepper, useTitle } from "../components/ui";
 import { api, useGet } from "../lib/api";
 import { typing, useKeys, useWakeLock } from "../lib/keys";
 import { usePrefs } from "../lib/prefs";
@@ -27,7 +29,7 @@ export default function FollowPage() {
 }
 
 function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLink; open: OpenScore; onSaved: (l: ScoreLink) => void }) {
-  const nav = useNavigate(), pf = usePrefs(), [params] = useSearchParams();
+  const phone = usePhone(), [part, setPart] = useState<null | "mode" | "rate" | "range" | "rounds">(null), nav = useNavigate(), pf = usePrefs(), [params] = useSearchParams();
   const { score, xml, row } = open, start = link.start_ms!, end = link.end_ms!, all = score.measures.length - 1;
   const m0 = Math.min(all, link.anchor.from ?? 0), m1 = Math.min(all, Math.max(m0, link.anchor.to ?? all));
   const line = useMemo(() => buildTimeline(score, m0, m1, link.anchor.once), [score, m0, m1, link.anchor.once]);
@@ -147,18 +149,40 @@ function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLi
 
   const here = steps[step], pct = Math.min(100, Math.max(0, ((clip.time - start) / (end - start)) * 100));
   const back = params.get("back"), status = tapping ? "" : wait ? `${wait}초 쉬는 중` : active ? `${here?.mine ? "내 차례" : mode === "answer" ? "먼저 듣기" : followModes[mode]}${rounds ? ` · ${round}/${rounds}회` : ` · ${round}회째`}` : finished ? "연습을 마쳤습니다" : followModes[mode];
+  // 휴대전화는 하나씩 창으로, PC 는 옆 칸에 모아 보인다
+  const sections = {
+    mode: <section><h2 className="mb-2 text-base phone:hidden">연습 방법</h2><Chips label="연습 방법" options={Object.entries(followModes) as [FollowMode, string][]} value={mode} onChange={setMode} />
+                <p className="mt-2 text-sm text-muted">{{ together: "영상의 소리를 들으며 함께 켭니다.", answer: "한 토막을 듣고, 같은 화면을 소리 없이 다시 보며 혼자 켭니다.", mute: "영상의 활과 손만 보며 혼자 켭니다." }[mode]}</p>
+                {mode === "answer" && <div className="mt-2"><Chips label="한 번에 들을 길이" options={[[1, "1마디"], [2, "2마디"], [4, "4마디"], [0, "구간 전체"]]} value={chunk} onChange={setChunk} /></div>}</section>,
+    rate: <section><h2 className="mb-2 text-base phone:hidden">빠르기</h2><Chips label="영상 빠르기" options={rates.map((r) => [r, `${r}배`] as const)} value={clip.rate} onChange={clip.setRate} /></section>,
+    range: <section className="grid gap-1"><h2 className="mb-1 text-base phone:hidden">마디 구간</h2>
+                <Stepper label="처음" value={range.from + 1} min={1} max={count} unit={`${label(range.from)}마디`} onChange={(v) => setRange({ from: v - 1, to: Math.max(v - 1, range.to) })} />
+                <Stepper label="끝" value={range.to + 1} min={1} max={count} unit={`${label(range.to)}마디`} onChange={(v) => setRange({ from: Math.min(v - 1, range.from), to: v - 1 })} />
+                {!whole && <button className="btn btn-small justify-self-start" onClick={() => setRange({ from: 0, to: count - 1 })}>전체로</button>}</section>,
+    rounds: <section className="grid gap-1"><h2 className="mb-1 text-base phone:hidden">반복</h2>
+                <Check label="멈출 때까지 반복" on={rounds === 0} onChange={(v) => setRounds(v ? 0 : 3)} />
+                {rounds > 0 && <Stepper label="횟수" value={rounds} min={1} max={99} unit="회" onChange={setRounds} />}
+                <Stepper label="회 사이 쉬기" value={rest} min={0} max={30} unit="초" onChange={setRest} /></section>,
+  };
   return (
-    <div className="follow" data-panel={panel || tapping ? "open" : "closed"}>
+    <div className="follow" data-panel={panel || tapping ? "open" : "closed"} data-playing={phone && active && !tapping ? "yes" : undefined}>
       <header className="bench-top" style={{ gridArea: "top" }}>
-        <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => nav(back?.startsWith("/") && !back.startsWith("//") ? back : `/learn/${lesson.id}`)}>←</button>
+        <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => nav(back?.startsWith("/") && !back.startsWith("//") ? back : `/learn/${lesson.id}`)}>{phone ? <Icon name="back" /> : "←"}</button>
         <h1 className="min-w-0 flex-1 truncate text-base sm:text-lg">{title}</h1>
         <Link className="btn btn-small max-sm:hidden" to={`/practice/${row.id}`}>피아노로 연습</Link>
-        <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel || tapping} disabled={tapping} onClick={() => setPanel(!panel)}><Icon name="tools" /></button>
+        {!phone && <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel || tapping} disabled={tapping} onClick={() => setPanel(!panel)}><Icon name="tools" /></button>}
       </header>
+      {phone && !tapping && <nav className="bench-chips strip" aria-label="연습 설정">
+        <Pill name="빠르기" onClick={() => setPart("rate")}>{`${clip.rate}배`}</Pill>
+        <Pill name="방법" onClick={() => setPart("mode")}>{followModes[mode]}</Pill>
+        <Pill name="마디" on={!whole} onClick={() => setPart("range")}>{whole ? "전체" : `${label(range.from)}~${label(range.to)}`}</Pill>
+        <Pill name="반복" onClick={() => setPart("rounds")}>{rounds ? `${rounds}회` : "계속"}</Pill>
+      </nav>}
       <section className="follow-video" aria-label="연주 영상">
         <video {...clip.props} onClick={toggle} aria-label={title} />
         {clip.waiting && !clip.error && <p className="absolute rounded-full bg-black/70 px-4 py-1.5 text-sm text-white" role="status">영상을 받는 중입니다</p>}
         {here?.mine && active && <p className="absolute top-2 left-2 rounded-full bg-blue px-4 py-1.5 font-bold text-white" role="status">내 차례</p>}
+        {phone && status && active && !here?.mine && <p className="absolute top-2 left-2 rounded-full bg-black/65 px-3 py-1 text-sm font-semibold text-white" role="status">{status} · {clip.rate}배</p>}
         {wait > 0 && <p className="absolute grid size-24 place-items-center rounded-full bg-black/70 text-5xl font-bold text-white">{wait}</p>}
         {clip.error && <div className="absolute inset-0 grid place-content-center gap-3 bg-ink/90 p-4 text-center text-white" role="alert"><p>{clip.error}</p><button className="btn mx-auto text-ink" onClick={clip.retry}>다시 시도</button></div>}
       </section>
@@ -167,7 +191,8 @@ function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLi
           onNote={(id) => { const n = score.notes.find((x) => x.id === id); if (n) goto(visitOf(n.measure)); }} onMeasure={(m) => goto(visitOf(m))} />
       </section>
       {(panel || tapping) && (
-        <aside className="follow-panel" aria-label="연습 도구">
+        <BenchPanel className="follow-panel" onClose={tapping ? undefined : () => setPanel(false)}>
+          <div className={phone ? "follow-panel-body" : "contents"}>
           {failed && <Failed message={failed} />}
           {tapping ? (
             <div className="grid gap-3">
@@ -182,25 +207,22 @@ function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLi
           ) : (
             <div className="grid gap-4">
               {!map.exact && <div className="rounded-xl bg-[#fff0d0] px-4 py-3 text-sm text-[#7a4d00]"><p>아직 박자를 맞추지 않아 악보의 위치는 어림한 것입니다.</p><button className="mt-1 font-semibold underline" onClick={() => { stop(); setNext(0); setTapping(true); }}>악보와 박자 맞추기</button></div>}
-              <section><h2 className="mb-2 text-base">연습 방법</h2><Chips label="연습 방법" options={Object.entries(followModes) as [FollowMode, string][]} value={mode} onChange={setMode} />
-                <p className="mt-2 text-sm text-muted">{{ together: "영상의 소리를 들으며 함께 켭니다.", answer: "한 토막을 듣고, 같은 화면을 소리 없이 다시 보며 혼자 켭니다.", mute: "영상의 활과 손만 보며 혼자 켭니다." }[mode]}</p>
-                {mode === "answer" && <div className="mt-2"><Chips label="한 번에 들을 길이" options={[[1, "1마디"], [2, "2마디"], [4, "4마디"], [0, "구간 전체"]]} value={chunk} onChange={setChunk} /></div>}</section>
-              <section><h2 className="mb-2 text-base">빠르기</h2><Chips label="영상 빠르기" options={rates.map((r) => [r, `${r}배`] as const)} value={clip.rate} onChange={clip.setRate} /></section>
-              <section className="grid gap-1"><h2 className="mb-1 text-base">마디 구간</h2>
-                <Stepper label="처음" value={range.from + 1} min={1} max={count} unit={`${label(range.from)}마디`} onChange={(v) => setRange({ from: v - 1, to: Math.max(v - 1, range.to) })} />
-                <Stepper label="끝" value={range.to + 1} min={1} max={count} unit={`${label(range.to)}마디`} onChange={(v) => setRange({ from: Math.min(v - 1, range.from), to: v - 1 })} />
-                {!whole && <button className="btn btn-small justify-self-start" onClick={() => setRange({ from: 0, to: count - 1 })}>전체로</button>}</section>
-              <section className="grid gap-1"><h2 className="mb-1 text-base">반복</h2>
-                <Check label="멈출 때까지 반복" on={rounds === 0} onChange={(v) => setRounds(v ? 0 : 3)} />
-                {rounds > 0 && <Stepper label="횟수" value={rounds} min={1} max={99} unit="회" onChange={setRounds} />}
-                <Stepper label="회 사이 쉬기" value={rest} min={0} max={30} unit="초" onChange={setRest} /></section>
+              {!phone && <>{sections.mode}{sections.rate}{sections.range}{sections.rounds}</>}
               <section className="flex flex-wrap gap-2 border-t border-line pt-3">{map.exact && <button className="btn btn-small" onClick={() => { stop(); setNext(0); setTapping(true); }}>박자 다시 맞추기</button>}<Link className="btn btn-small" to={`/videos?lesson=${lesson.id}&clip=${link.id}`}>구간 고치기</Link><Link className="btn btn-small sm:hidden" to={`/practice/${row.id}`}>피아노로 연습</Link></section>
               {saved && <p className="text-sm" role="status">{saved}</p>}
             </div>
           )}
-        </aside>
+          </div>
+        </BenchPanel>
       )}
-      <footer className="bench-bar" style={{ gridArea: "bar" }}>
+      {part && <Modal title={{ mode: "연습 방법", rate: "빠르기", range: "마디 구간", rounds: "반복과 쉬는 시간" }[part]} onClose={() => setPart(null)}>{sections[part]}</Modal>}
+      {phone ? !tapping && <footer className="bench-bar phone-bar" style={{ gridArea: "bar" }}>
+        <button className="barbtn" aria-label="멈춤" onClick={stop}><Icon name="stop" />처음</button>
+        <button className="barbtn" aria-label="이전 마디" onClick={() => move(-1)}><Icon name="prev" />이전</button>
+        <button className="playbtn" aria-label={active ? "일시정지" : "연습 시작"} onClick={toggle}><Icon name={active ? "pause" : "play"} size={32} /></button>
+        <button className="barbtn" aria-label="다음 마디" onClick={() => move(1)}><Icon name="next" />다음</button>
+        <button className="barbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" />도구</button>
+      </footer> : <footer className="bench-bar" style={{ gridArea: "bar" }}>
         <button className="barbtn" aria-label="이전 마디" disabled={tapping} onClick={() => move(-1)}><Icon name="prev" />이전</button>
         <button className="playbtn" aria-label={active ? "일시정지" : "연습 시작"} onClick={toggle}><Icon name={active ? "pause" : "play"} size={30} /></button>
         <button className="barbtn" aria-label="멈춤" onClick={stop}><Icon name="stop" />처음</button>
@@ -208,7 +230,7 @@ function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLi
         <span className="flex items-center gap-1 rounded-xl bg-tint px-1" role="group" aria-label="영상 빠르기 조절"><button className="step border-0 bg-transparent" aria-label="느리게" onClick={() => stepRate(-1)}>−</button><span className="w-12 text-center font-bold tabular-nums">{clip.rate}배</span><button className="step border-0 bg-transparent" aria-label="빠르게" onClick={() => stepRate(1)}>＋</button></span>
         <span className="hidden min-w-40 flex-1 items-center gap-2 text-sm text-muted sm:flex"><i className="h-1.5 flex-1 overflow-hidden rounded-full bg-tint"><i className="block h-full bg-blue" style={{ width: `${pct}%` }} /></i><span className="tabular-nums" data-testid="clip-time">{fine(clip.time - start)}</span></span>
         <span className="hidden min-w-32 text-sm text-muted lg:block" role="status">{status}</span>
-      </footer>
+      </footer>}
     </div>
   );
 }

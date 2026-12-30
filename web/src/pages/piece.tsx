@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { editionName } from "../components/page-sheet";
-import { Check, Chips, Confirm, Failed, Loading, Modal, Page, Star, Stepper } from "../components/ui";
+import { Dock } from "../components/tool";
+import { usePhone } from "../lib/phone";
+import { Check, Chips, Confirm, Failed, Icon, Loading, Modal, Page, Star, Stepper } from "../components/ui";
 import { api, csrfToken, errorOf, get, useGet } from "../lib/api";
 import { bytes, clock, when } from "../lib/format";
 import type { Annotation, Doc, Lesson, Link as LessonLink, PieceDetail, PitchRow, Recording, Score, Version } from "../lib/types";
@@ -17,6 +19,7 @@ export const jobText: Record<string, string> = { queued: "변환 차례를 기�
 const originName: Record<string, string> = { omr: "자동 변환", import: "가져옴", edit: "교정", restore: "되돌림", midi: "MIDI 변환" };
 
 export function PiecePage() {
+  const phone = usePhone();
   const { id = "" } = useParams(), nav = useNavigate();
   const { data: p, error, reload, set } = useGet<PieceDetail>(`/pieces/${id}`);
   const docs = useGet<Doc<Jeonggan>[]>(`/docs?kind=jeonggan&piece_id=${id}`), takes = useGet<Recording[]>(`/recordings?piece_id=${id}`), pitch = useGet<PitchRow[]>(`/practice/pitch?piece_id=${id}&limit=10`);
@@ -37,12 +40,12 @@ export function PiecePage() {
   };
   return (
     <Page title={p.title} actions={<span className="flex items-center gap-1"><Star on={p.favorite} onClick={() => void patch({ favorite: !p.favorite })} /><button className="btn btn-small" onClick={() => setEdit(true)}>곡 정보</button></span>}>
-      <p className="-mt-3 text-muted">{[p.composer, p.genre, p.form, p.level && `난이도 ${p.level}`, p.jangdan, ...p.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ") || (p.shared ? "교재 곡" : "내 악보")}</p>
+      <p className="-mt-3 text-muted phone:mt-0">{[p.composer, p.genre, p.form, p.level && `난이도 ${p.level}`, p.jangdan, ...p.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ") || (p.shared ? "교재 곡" : "내 악보")}</p>
       {failed && <div className="mt-4"><Failed message={failed} /></div>}
       {main && (
         <section className="mt-5 rounded-[20px] bg-tint p-5 sm:p-6">
           <p className="text-muted">{last ? `지난번: ${[last.label, last.bpm && `${last.bpm}BPM`, last.mode && modeNames[last.mode as Mode]].filter(Boolean).join(", ")} · ${when(last.at)}` : "아직 이 곡을 연습하지 않았습니다."}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2"><Link className="btn btn-primary min-h-[52px] px-6 text-lg" to={main}>{last ? "이어서 연습" : "연습하기"}</Link><Check label="연습 중인 곡" on={p.practicing} onChange={(practicing) => void patch({ practicing })} /></div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 phone:mt-1">{phone ? <Dock><Link className="btn btn-primary" to={main}><Icon name="play" />{last ? "이어서 연습" : "연습하기"}</Link></Dock> : <Link className="btn btn-primary min-h-[52px] px-6 text-lg" to={main}>{last ? "이어서 연습" : "연습하기"}</Link>}<Check label="연습 중인 곡" on={p.practicing} onChange={(practicing) => void patch({ practicing })} /></div>
         </section>
       )}
       {p.sections.length > 0 && <p className="mt-4 text-sm">구성: {p.sections.map((s) => `${s.title}${s.jangdan && s.jangdan !== s.title ? ` (${s.jangdan})` : ""}`).join(", ")}</p>}
@@ -50,24 +53,24 @@ export function PiecePage() {
       <section className="mt-8">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl">악보</h2><Link className="btn btn-small" to={`/scores/new?piece=${id}`}>악보 더하기</Link></div>
         <ul className="border-t border-line">{p.scores.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-2 border-b border-line py-3">
-            <Link to={`/practice/${s.id}`} className="min-w-0 flex-1 basis-60 hover:text-blue-dark">
+          <li key={s.id} className="flex flex-wrap items-center gap-2 border-b border-line py-3 phone:flex-nowrap">
+            <Link to={`/practice/${s.id}`} className="min-w-0 flex-1 basis-60 phone:basis-0 hover:text-blue-dark">
               <span className="flex flex-wrap items-center gap-2 font-semibold">{s.title || editionName(s.edition)}{s.version_id ? s.reviewed ? <span className="badge badge-good">연주 가능</span> : <span className="badge badge-warn">검토 필요</span> : s.job && ["queued", "running"].includes(s.job.state) ? <span className="badge">{jobText[s.job.state]} {s.job.pages_done}/{s.job.pages}</span> : null}</span>
               <span className="text-sm text-muted">{[s.shared ? "교재" : "내 악보", notationName[s.notation], editionName(s.edition), s.start_page && `${s.start_page}${s.end_page !== s.start_page ? `~${s.end_page}` : ""}쪽`, s.files.length > 0 && `파일 ${s.files.length}개`, s.version_no && `${s.version_no}판`].filter(Boolean).join(" · ")}</span>
               {s.job?.state === "failed" && !s.version_id && <span className="block text-sm text-loop">변환하지 못했습니다. {s.job.message}</span>}
             </Link>
-            <span className="flex flex-wrap gap-1.5">
+            {phone ? <button className="iconbtn text-muted" aria-label={`${s.title || editionName(s.edition)} 더 보기`} onClick={() => setOpen(s)}><Icon name="more" size={26} /></button> : <span className="flex flex-wrap gap-1.5">
               <Link className="btn btn-small btn-primary" to={`/practice/${s.id}`}>연습</Link>
               {s.version_id ? <Link className="btn btn-small" to={`/edit/${s.id}`}>{s.reviewed ? "교정" : "검토하기"}</Link> : s.notation === "staff" && (s.format === "pdf" || s.format === "image") && <Link className="btn btn-small" to={`/convert/${s.id}`}>변환</Link>}
               <button className="btn btn-small" onClick={() => setOpen(s)}>더 보기</button>
-            </span>
+            </span>}
           </li>))}</ul>
         {!p.scores.length && <p className="py-4 text-muted">등록한 악보가 없습니다.</p>}
       </section>
 
       <section className="mt-8" id="jeonggan">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl">정간보</h2><span className="flex flex-wrap gap-2"><button className="btn btn-small" onClick={() => void run(() => newJg())}>새 정간보</button>{p.scores.filter((s) => s.version_id && s.notation === "staff").slice(0, 1).map((s) => <button key={s.id} className="btn btn-small" onClick={() => void run(() => newJg(s))}>오선보에서 옮기기</button>)}</span></div>
-        <ul>{docs.data?.map((d) => <li key={d.id} className="flex items-center gap-2 border-b border-line py-2"><Link className="min-w-0 flex-1 font-semibold" to={`/jeonggan/${d.id}/practice`}>{d.name}<span className="block text-sm font-normal text-muted">{d.data.columns.length}각 · {when(d.updated_at)}</span></Link><Link className="btn btn-small btn-primary" to={`/jeonggan/${d.id}/practice`}>연습</Link><Link className="btn btn-small" to={`/jeonggan/${d.id}`}>편집</Link><button className="btn btn-small" onClick={() => void run(() => api("DELETE", `/docs/${d.id}`))}>휴지통</button></li>)}</ul>
+        <ul>{docs.data?.map((d) => <li key={d.id} className="flex items-center gap-2 border-b border-line py-2"><Link className="min-w-0 flex-1 font-semibold" to={`/jeonggan/${d.id}/practice`}>{d.name}<span className="block text-sm font-normal text-muted">{d.data.columns.length}각 · {when(d.updated_at)}</span></Link><Link className="btn btn-small btn-primary phone:hidden" to={`/jeonggan/${d.id}/practice`}>연습</Link><Link className="btn btn-small" to={`/jeonggan/${d.id}`}>편집</Link><button className="btn btn-small" onClick={() => void run(() => api("DELETE", `/docs/${d.id}`))}>휴지통</button></li>)}</ul>
         {!docs.data?.length && <p className="text-sm text-muted">종이 정간보를 보고 율명을 적거나, 변환한 오선보에서 옮길 수 있습니다. 정간보 사진을 자동으로 읽지는 않습니다.</p>}
       </section>
 
@@ -114,7 +117,7 @@ function EditPiece({ p, onClose, save, onTrash }: { p: PieceDetail; onClose: () 
 }
 
 function ScoreModal({ s, piece, onClose, reload, onTrash }: { s: Score; piece: PieceDetail; onClose: () => void; reload: () => void; onTrash: () => void }) {
-  const versions = useGet<Version[]>(`/scores/${s.id}/versions`);
+  const phone = usePhone(), versions = useGet<Version[]>(`/scores/${s.id}/versions`);
   const [title, setTitle] = useState(s.title), [edition, setEdition] = useState(s.edition), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [split, setSplit] = useState<string[]>([]), [splitTitle, setSplitTitle] = useState("");
   const run = async (fn: () => Promise<unknown>, done = "") => { setErr(""); setMsg(""); try { await fn(); setMsg(done); versions.reload(); reload(); } catch (e) { setErr((e as Error).message); } };
   const use = (v: Version) => run(async () => {
@@ -129,6 +132,7 @@ function ScoreModal({ s, piece, onClose, reload, onTrash }: { s: Score; piece: P
     <Modal title={s.title || editionName(s.edition)} onClose={onClose}>
       <div className="grid gap-5">
         {err && <Failed message={err} />}{msg && <p className="notice" role="status">{msg}</p>}
+        {phone && <div className="grid grid-cols-2 gap-2">{s.version_id ? <Link className="btn" to={`/edit/${s.id}`}>{s.reviewed ? "교정하기" : "검토하기"}</Link> : s.notation === "staff" && (s.format === "pdf" || s.format === "image") && <Link className="btn" to={`/convert/${s.id}`}>연주용으로 변환</Link>}<Link className="btn btn-primary" to={`/practice/${s.id}`}>연습하기</Link></div>}
         <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void run(() => api("PATCH", `/scores/${s.id}`, { title, edition }), "저장했습니다."); }}>
           <label className="grid gap-1 text-sm">이름<input className="field text-base" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
           <label className="grid gap-1 text-sm">판본<select className="field text-base" value={edition} onChange={(e) => setEdition(e.target.value)}>{["original", "plain", "fingered", "performance", "guide"].map((x) => <option key={x} value={x}>{editionName(x)}</option>)}</select></label>

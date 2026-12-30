@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { usePrefs } from "../lib/prefs";
 import type { Link as ScoreLink } from "../lib/types";
@@ -7,10 +7,10 @@ import { buildTimeline } from "../music/timeline";
 import { clipPath, followMap } from "../practice/follow";
 import { useMarks } from "../practice/use-marks";
 import { Sheet, type SheetHandle } from "./sheet";
-import { Failed, Loading } from "./ui";
+import { Failed, Icon, Loading } from "./ui";
 
 /** 강의 화면 안의 연주용 악보. 정해 둔 연주 구간을 지나는 동안에는 지금 켜는 마디를 따라간다 */
-export default function LessonSheet({ scoreId, lessonId, clips, now, playing, seek }: { scoreId: string; lessonId: string; clips: ScoreLink[]; now: () => number; playing: boolean; seek: (ms: number) => void }) {
+export default function LessonSheet({ scoreId, lessonId, clips, now, playing, seek, lead }: { scoreId: string; lessonId: string; clips: ScoreLink[]; now: () => number; playing: boolean; seek: (ms: number) => void; lead?: ReactNode }) {
   const open = useScore(scoreId), pf = usePrefs(), sheet = useRef<SheetHandle>(null), marks = useMarks(scoreId, open.data?.row.version_id ?? null), score = open.data?.score;
   const maps = useMemo(() => (score ? clips.filter((c) => c.lesson_id === lessonId).map((c) => { const line = buildTimeline(score, Math.min(score.measures.length - 1, c.anchor.from ?? 0), Math.min(score.measures.length - 1, c.anchor.to ?? score.measures.length - 1), c.anchor.once); return { c, line, map: followMap(line, c.start_ms!, c.end_ms!, c.anchor.sync) }; }) : []), [score, clips, lessonId]);
   useEffect(() => {
@@ -30,9 +30,10 @@ export default function LessonSheet({ scoreId, lessonId, clips, now, playing, se
   const back = `/learn/${lessonId}`;
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-none flex-wrap gap-1.5 border-b border-line p-1.5">
-        {clips.map((c, i) => <Link key={c.id} className="btn btn-small btn-primary" to={clipPath(c, back)}>{c.label || (clips.length > 1 ? `연주 따라 하기 ${i + 1}` : "연주 따라 하기")}</Link>)}
-        {!clips.length && <Link className="btn btn-small" to={`/videos?lesson=${lessonId}`}>연주 구간 정하기</Link>}
+      <div className="strip flex flex-none flex-wrap gap-1.5 border-b border-line p-1.5 phone:flex-nowrap phone:overflow-x-auto phone:px-3 phone:[&>*]:flex-none">
+        {lead}
+        {clips.map((c, i) => <Link key={c.id} className="btn btn-small btn-primary" to={clipPath(c, back)}>{lead && <Icon name="play" size={16} />}{c.label || (clips.length > 1 ? `연주 따라 하기 ${i + 1}` : "연주 따라 하기")}</Link>)}
+        {!clips.length && !lead && <Link className="btn btn-small" to={`/videos?lesson=${lessonId}`}>연주 구간 정하기</Link>}
         <Link className="btn btn-small" to={`/practice/${scoreId}?back=${encodeURIComponent(back)}`}>피아노로 연습</Link>
       </div>
       <div className="min-h-0 flex-1"><Sheet ref={sheet} xml={open.data.xml} score={open.data.score} zoom={pf.zoom} show={pf.show} marks={marks.marks} hwang={pf.hwang} follow

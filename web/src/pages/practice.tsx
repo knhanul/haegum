@@ -6,6 +6,8 @@ import { JeongganView } from "../components/jeonggan-view";
 import { PageSheet } from "../components/page-sheet";
 import { PitchMeter } from "../components/pitch-meter";
 import { Sheet, type SheetHandle } from "../components/sheet";
+import { BenchPanel, Pill } from "../components/tool";
+import { usePhone } from "../lib/phone";
 import { Check, Chips, Failed, Icon, Loading, Modal, Stepper, useTitle } from "../components/ui";
 import { api, errorOf, get, useGet } from "../lib/api";
 import { clock } from "../lib/format";
@@ -55,7 +57,7 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
 
 interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null }
 function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchParams }) {
-  const pf = usePrefs();
+  const pf = usePrefs(), phone = usePhone(), [sheetOpen, setSheetOpen] = useState<null | PlayPart>(null);
   const nav = useNavigate();
   const [semis, setSemis] = useState(0);
   const parsed = useMemo<{ xml: string; score: Score } | { error: string } | null>(() => { if (!xml) return null; try { const x = transpose(xml, semis); return { xml: x, score: readScore(x) }; } catch (e) { return { error: (e as Error).message }; } }, [xml, semis]);
@@ -136,18 +138,28 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
   const p = stage.phase;
   const hint = picking ? `악보에서 ${picking === "from" ? "시작" : "끝"} ${unit}를 눌러 주세요.` : stage.notice || (row?.reviewed === false ? "자동 변환본입니다. 음과 박을 아직 확인하지 않았습니다." : semis ? `${Math.abs(semis)}반음 ${semis > 0 ? "올려" : "내려"} 연습 중입니다. 원본에 적은 운지와 줄은 맞지 않을 수 있습니다.` : "");
   return (
-    <div ref={root} className="bench" data-panel={panel ? "open" : "closed"}>
+    <div ref={root} className="bench" data-panel={panel ? "open" : "closed"} data-playing={phone && stage.state === "playing" ? "yes" : undefined}>
       <header className="bench-top">
-        <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => { const back = params.get("back"); nav(back?.startsWith("/") && !back.startsWith("//") ? back : piece ? `/pieces/${piece.id}` : "/scores"); }}>←</button>
+        <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => { const back = params.get("back"); nav(back?.startsWith("/") && !back.startsWith("//") ? back : piece ? `/pieces/${piece.id}` : "/scores"); }}>{phone ? <Icon name="back" /> : "←"}</button>
         <h1 className="min-w-0 flex-1 truncate text-base sm:text-lg">{title}</h1>
+        {phone ? <button className="iconbtn" aria-label="악보 보기 설정" onClick={() => setViewOpen(true)}><Icon name="view" /></button> : <>
         <button className="btn btn-small max-w-36 truncate" aria-label={`연습 구간 ${rangeLabel}`} onClick={() => setRangeOpen(true)}>{rangeLabel}</button>
         <span className="hidden px-1 text-sm font-semibold text-muted tabular-nums sm:inline" data-testid="bpm">{bpmNow}BPM</span>
         <button className="btn btn-small" onClick={() => setViewOpen(true)}>{presets[pf.preset]?.name ?? "보기"}</button>
         <button className="iconbtn max-sm:hidden" aria-label="전체화면" title="전체화면" onClick={enterFull}><Icon name="full" /></button>
         <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel} title="연습 도구" onClick={() => setPanel(!panel)}><Icon name="tools" /></button>
+        </>}
       </header>
 
+      {phone && <nav className="bench-chips strip" aria-label="연습 설정">
+        <Pill name="구간" on={!whole} onClick={() => setRangeOpen(true)}>{rangeLabel}</Pill>
+        <Pill name="빠르기" on={full.ramp.on} onClick={() => setSheetOpen("tempo")}>{String(full.bpm)}</Pill>
+        <Pill name="방법" onClick={() => setSheetOpen("mode")}>{modeNames[full.mode]}</Pill>
+        <Pill name="반복" onClick={() => setSheetOpen("repeat")}>{full.rounds === 0 ? "계속" : `${full.rounds}회`}</Pill>
+      </nav>}
+
       <section className="bench-sheet" aria-label="악보">
+        {phone && active && <p className="pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-ink/85 px-3 py-1 text-sm font-semibold text-white tabular-nums" role="status">{bpmNow}BPM{p?.round ? ` · ${p.round}${p.rounds ? `/${p.rounds}` : ""}회` : ""}{p?.label && ` · ${p.label}`}</p>}
         {doc ? <JeongganView ref={sheet} doc={doc.data} zoom={pf.zoom} hangul={hangul} range={whole ? null : range} hide={hideNow} follow={pf.follow} sol={pf.show.includes("solfege")} onCell={(c, k) => { if (pick(c)) return; const v = line.visits.find((x) => x.measure === c); if (v) b.jump(v.sec + line.toSec(k)); if (hideNow) sheet.current?.reveal(c); }} />
           : parsed && score && <Sheet ref={sheet} xml={parsed.xml} score={score} zoom={pf.zoom} show={pf.show} marks={marks.marks} hwang={pf.hwang} follow={pf.follow} range={whole ? null : range} hide={hideNow ? range : null} selected={selected} onNote={onNote}
             onMeasure={(m) => { if (pick(m)) return; if (hideNow) sheet.current?.reveal(m); toMeasure(m); }} />}
@@ -159,20 +171,26 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
       </section>
 
       {panel && (
-        <aside className="bench-panel" aria-label="연습 도구">
+        <BenchPanel onClose={() => setPanel(false)}>
           <div className="flex flex-none gap-0.5 overflow-x-auto border-b border-line p-1" role="tablist">{tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="h-10 flex-1 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-muted aria-selected:bg-ink aria-selected:text-white" onClick={() => setTab(k)}>{name}</button>)}</div>
           <div className="bench-panel-body" role="tabpanel">
-            {tab === "play" && <PlayPanel plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
+            {tab === "play" && <PlayPanel part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
             {tab === "pitch" && <PitchPanel b={b} plan={full} score={score} onGo={toMeasure} />}
             {tab === "jangdan" && <JangdanPanel acc={acc} setAcc={(v) => { setAcc(v); if (active) b.stop(); }} line={line} meter={score ? `${score.measures[range.from].beats}/${score.measures[range.from].beatType}` : `${doc!.data.per}정간`} suggested={piece?.jangdan || piece?.section_jang || ""} />}
             {tab === "finger" && <FingerPanel score={score} selected={selected} marks={marks} current={b.live?.midi ?? null} range={range} fifths={score?.measures[range.from]?.fifths ?? -2} locked={!!semis} />}
             {tab === "lesson" && <LessonPanel piece={piece} scoreId={row?.id ?? null} here={here} range={range} label={rangeLabel} />}
             {tab === "memo" && (score ? <MemoPanel score={score} marks={marks} selected={selected} setSelected={setSelected} multi={multi} setMulti={setMulti} range={range} rangeLabel={rangeLabel} go={toMeasure} setRange={setRange} /> : <p className="text-muted">정간보의 메모와 시김새는 <Link className="font-semibold text-blue-dark underline" to={`/jeonggan/${doc!.id}`}>정간보 편집</Link>에서 적습니다.</p>)}
           </div>
-        </aside>
+        </BenchPanel>
       )}
 
-      <footer className="bench-bar">
+      {phone ? <footer className="bench-bar phone-bar">
+        {active ? <button className="barbtn" aria-label="멈춤" onClick={b.stop}><Icon name="stop" />멈춤</button> : <button className="barbtn" aria-label={`이전 ${unit}`} onClick={() => b.move(-1)}><Icon name="prev" />이전</button>}
+        <button className="barbtn rec" aria-pressed={b.recording} onClick={() => void b.toggleRec()}><Icon name="rec" fill={b.recording} />{b.recording ? "녹음 중" : "녹음"}</button>
+        <button className="playbtn" aria-label={stage.state === "playing" ? "일시정지" : active ? "이어서 재생" : "연습 시작"} onClick={() => void b.play()} disabled={full.mode === "single"}><Icon name={stage.state === "playing" ? "pause" : "play"} size={32} /></button>
+        {active ? <><button className="barbtn text-2xl!" aria-label="느리게" onClick={() => b.setBpm(bpmNow - 2)}>−</button><button className="barbtn text-2xl!" aria-label="빠르게" onClick={() => b.setBpm(bpmNow + 2)}>＋</button></>
+          : <><button className="barbtn" aria-label={`다음 ${unit}`} onClick={() => b.move(1)}><Icon name="next" />다음</button><button className="barbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" />도구</button></>}
+      </footer> : <footer className="bench-bar">
         <button className="barbtn" aria-label={`이전 ${unit}`} onClick={() => b.move(-1)}><Icon name="prev" />이전</button>
         <button className="playbtn" aria-label={stage.state === "playing" ? "일시정지" : active ? "이어서 재생" : "연습 시작"} onClick={() => void b.play()} disabled={full.mode === "single"}><Icon name={stage.state === "playing" ? "pause" : "play"} size={30} /></button>
         <button className="barbtn" aria-label="멈춤" disabled={!active} onClick={b.stop}><Icon name="stop" />멈춤</button>
@@ -184,10 +202,14 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
         </span>
         <button className="barbtn rec" aria-pressed={b.recording} onClick={() => void b.toggleRec()}><Icon name="rec" fill={b.recording} />{b.recording ? "녹음 중" : "녹음"}</button>
         <span className="hidden min-w-32 text-sm text-muted lg:block" role="status">{p ? `${p.label}${p.round ? ` · ${p.round}${p.rounds ? `/${p.rounds}` : ""}회` : ""}${p.piano && p.piano < 1 ? ` · 피아노 ${Math.round(p.piano * 100)}%` : ""}` : `${modeNames[full.mode]}`}</span>
-      </footer>
+      </footer>}
 
       {full.mode === "single" && <SingleNotes line={line} view={sheet} b={b} onLeave={() => setPlan({ mode: "together" })} />}
       {rangeOpen && <RangeModal count={count} label={label} unit={unit} range={range} set={setRange} pick={() => { setPicking("from"); setRangeOpen(false); }} marks={marks.marks} piece={piece} onClose={() => setRangeOpen(false)} />}
+      {sheetOpen && <Modal title={{ mode: "연습 방법", repeat: "반복과 쉬는 시간", tempo: "빠르기", rest: "" }[sheetOpen]} onClose={() => setSheetOpen(null)}>
+        {sheetOpen === "tempo" && <Tempo bpm={bpmNow} base={base} set={b.setBpm} />}
+        <PlayPanel part={sheetOpen} plan={full} setPlan={setPlan} base={base} parts={[]} active={active} semis={semis} micState={b.mic.state} />
+      </Modal>}
       {viewOpen && <ViewModal onClose={() => setViewOpen(false)} jeonggan={!!doc} hangul={hangul} setHangul={setHangul} />}
       {marks.error && <p className="fixed bottom-20 left-3 z-20 rounded-xl bg-[#fde6e6] px-4 py-2 text-sm" role="alert">표시를 저장하지 못했습니다. 잠시 뒤 다시 저장합니다.</p>}
     </div>
@@ -220,55 +242,68 @@ function SummaryCard({ b, onWeak }: { b: Bench; onWeak?: () => void }) {
   );
 }
 
-function PlayPanel({ plan, setPlan, base, parts, active, semis, setSemis, micState }: { plan: Plan; setPlan: (p: Partial<Plan>) => void; base: number; parts: { id: string; name: string }[]; active: boolean; semis: number; setSemis?: (n: number) => void; micState: keyof typeof micText }) {
+/** 휴대전화 빠르기 창. 악보 빠르기의 몇 할로 연습할지 한 번에 고른다 */
+function Tempo({ bpm, base, set }: { bpm: number; base: number; set: (v: number) => void }) {
+  return (
+    <div className="mb-5 grid gap-4">
+      <div className="flex items-center justify-between gap-2"><button className="btn size-15 px-0 text-2xl" aria-label="느리게" onClick={() => set(bpm - 1)}>−</button><p className="text-center text-6xl leading-none font-bold tabular-nums" aria-live="polite">{bpm}<span className="mt-1 block text-sm font-medium text-muted">BPM · 악보 {base}</span></p><button className="btn size-15 px-0 text-2xl" aria-label="빠르게" onClick={() => set(bpm + 1)}>＋</button></div>
+      <input type="range" className="h-11 w-full accent-blue" aria-label="빠르기" min={20} max={Math.max(200, base * 1.5)} value={bpm} onChange={(e) => set(Number(e.target.value))} />
+      <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="악보 빠르기의">{[50, 60, 70, 80, 100].map((v) => { const x = Math.round((base * v) / 100); return <button key={v} className="chip px-0" aria-pressed={bpm === x} onClick={() => set(x)}>{v}%</button>; })}</div>
+    </div>
+  );
+}
+
+type PlayPart = "mode" | "repeat" | "tempo" | "rest";
+/** part 를 주면 그 부분만 보인다. 휴대전화는 자주 바꾸는 것을 따로 띄운다 */
+function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, micState }: { part?: PlayPart; plan: Plan; setPlan: (p: Partial<Plan>) => void; base: number; parts: { id: string; name: string }[]; active: boolean; semis: number; setSemis?: (n: number) => void; micState: keyof typeof micText }) {
   const saved = useGet<Doc<Plan>[]>("/docs?kind=preset");
   const [name, setName] = useState<string | null>(null), [err, setErr] = useState("");
   const save = async () => {
     if (!name?.trim()) return;
     try { const old = saved.data?.find((d) => d.name === name.trim()); if (old) await api("PUT", `/docs/${old.id}`, { kind: "preset", data: { ...plan, bpm: 0 }, base_version: old.version }); else await api("POST", "/docs", { kind: "preset", name: name.trim(), data: { ...plan, bpm: 0 } }); setName(null); saved.reload(); } catch (e) { setErr((e as Error).message); }
   };
-  const rounds = plan.rounds || 5;
+  const rounds = plan.rounds || 5, see = (k: PlayPart) => !part || part === k;
   return (
     <div className="grid gap-4">
       {active && <p className="text-sm text-muted">바꾼 설정은 다음에 시작할 때부터 적용됩니다. 속도는 바로 바뀝니다.</p>}
-      <section>
-        <h2 className="mb-2 text-base">연습 방법</h2>
+      {see("mode") && <section>
+        <h2 className="mb-2 text-base phone:hidden">연습 방법</h2>
         <Chips label="연습 방법" options={Object.entries(modeNames) as [Mode, string][]} value={plan.mode} onChange={(mode) => setPlan({ mode, ...(mode === "perform" && plan.record === "none" ? { record: "last" } : {}) })} />
         <p className="mt-2 text-sm text-muted">{modeTips[plan.mode]}</p>
         {plan.mode === "answer" && <div className="mt-2"><Chips label="한 번에 들을 길이" options={[[1, "1마디"], [2, "2마디"], [4, "4마디"], [0, "구간 전체"]]} value={plan.chunk} onChange={(chunk) => setPlan({ chunk })} /></div>}
-      </section>
-      <section className="grid gap-1">
-        <h2 className="mb-1 text-base">횟수와 쉬는 시간</h2>
+      </section>}
+      {see("repeat") && <section className="grid gap-1">
+        <h2 className="mb-1 text-base phone:hidden">횟수와 쉬는 시간</h2>
         {plan.rounds > 0 && <Stepper label="반복" value={plan.rounds} min={1} max={99} unit="회" onChange={(rounds) => setPlan({ rounds })} />}
         <Check label="멈출 때까지 반복" on={plan.rounds === 0} onChange={(v) => setPlan({ rounds: v ? 0 : 3 })} />
         <Stepper label="예비 박" value={plan.countIn} min={0} max={12} unit="박" onChange={(countIn) => setPlan({ countIn })} />
         <Stepper label="회 사이 쉬기" value={plan.restSec} min={0} max={60} unit="초" onChange={(restSec) => setPlan({ restSec })} />
-      </section>
-      <section className="grid gap-1">
-        <h2 className="mb-1 text-base">속도와 피아노</h2>
-        <p className="text-sm text-muted">악보에 적힌 빠르기 {base}BPM</p>
+      </section>}
+      {see("tempo") && <section className="grid gap-1">
+        <h2 className="mb-1 text-base phone:hidden">속도와 피아노</h2>
+        <p className="text-sm text-muted phone:hidden">악보에 적힌 빠르기 {base}BPM</p>
         <Check label="회마다 빠르게" on={plan.ramp.on} onChange={(on) => setPlan({ ramp: { ...plan.ramp, on } })} />
         {plan.ramp.on && <><Stepper label="한 번에" value={plan.ramp.step} min={1} max={30} unit="BPM" onChange={(step) => setPlan({ ramp: { ...plan.ramp, step } })} /><Stepper label="목표 속도" value={plan.ramp.target} min={20} max={300} unit="BPM" onChange={(target) => setPlan({ ramp: { ...plan.ramp, target } })} /></>}
         <Check label="회마다 피아노 줄이기" on={plan.fade.on} onChange={(on) => setPlan({ fade: { ...plan.fade, on } })} />
         {(plan.ramp.on || plan.fade.on) && <p className="rounded-xl bg-tint px-3 py-2 text-sm tabular-nums">{Array.from({ length: Math.min(8, rounds) }, (_, i) => `${i + 1}회 ${roundBpm(plan, i + 1)}BPM${plan.fade.on ? ` 피아노 ${Math.round(roundPiano(plan, i + 1) * 100)}%` : ""}`).join(", ")}</p>}
         <Check label="메트로놈 소리" on={plan.click} onChange={(click) => setPlan({ click, clickInAnswer: click })} />
-      </section>
-      {parts.length > 1 && (
+      </section>}
+      {see("rest") && parts.length > 1 && (
         <section><h2 className="mb-1 text-base">파트 소리</h2>{parts.map((p, i) => <label key={p.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{p.name}</span><input type="range" className="h-10 w-32 accent-blue" aria-label={`${p.name} 음량`} min={0} max={1} step={0.1} value={plan.parts[i] ?? 1} onChange={(e) => setPlan({ parts: { ...plan.parts, [i]: Number(e.target.value) } })} /></label>)}</section>
       )}
-      <section>
+      {see("rest") && <section>
         <h2 className="mb-2 text-base">자동 녹음</h2>
         <Chips label="자동 녹음" options={[["none", "안 함"], ["last", "마지막 회"], ["all", "모든 회"]]} value={plan.record} onChange={(record) => setPlan({ record })} />
         {plan.record !== "none" && <p className="mt-1 text-sm text-muted">시작할 때 마이크를 켭니다. 피아노 소리가 섞이지 않게 헤드폰을 권합니다.</p>}
         {micText[micState] && <p className="mt-1 text-sm text-loop" role="alert">{micText[micState]}</p>}
-      </section>
-      {setSemis && <section><h2 className="mb-1 text-base">조옮김</h2><Stepper label="반음" value={semis} min={-12} max={12} onChange={(v) => setSemis(Math.round(v))} />{semis !== 0 && <button className="btn btn-small mt-1" onClick={() => setSemis(0)}>원래 조로</button>}</section>}
-      <section>
+      </section>}
+      {see("rest") && setSemis && <section><h2 className="mb-1 text-base">조옮김</h2><Stepper label="반음" value={semis} min={-12} max={12} onChange={(v) => setSemis(Math.round(v))} />{semis !== 0 && <button className="btn btn-small mt-1" onClick={() => setSemis(0)}>원래 조로</button>}</section>}
+      {see("rest") && <section>
         <h2 className="mb-2 text-base">내 연습 설정</h2>
         <div className="flex flex-wrap gap-1.5">{saved.data?.map((d) => <span key={d.id} className="inline-flex items-center rounded-full bg-tint"><button className="px-3 py-2 text-sm font-semibold" onClick={() => { const { bpm: _, parts: __, ...rest } = d.data; setPlan(rest); }}>{d.name}</button><button className="px-2 py-2 text-muted" aria-label={`${d.name} 지우기`} onClick={() => void api("DELETE", `/docs/${d.id}`).then(saved.reload)}>×</button></span>)}
           {name === null ? <button className="chip chip-small" onClick={() => setName("")}>지금 설정 저장</button> : <span className="flex w-full gap-2"><input className="field field-small" autoFocus placeholder="설정 이름" aria-label="설정 이름" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); }} /><button className="btn btn-small" onClick={() => void save()}>저장</button></span>}</div>
         {err && <p className="text-sm text-loop" role="alert">{err}</p>}
-      </section>
+      </section>}
     </div>
   );
 }
@@ -479,7 +514,7 @@ function SingleNotes({ line, view, b, onLeave }: { line: Timeline; view: React.R
     if (hold.current >= pf.hold * 1000) next();
   }, [b.live]);
   return (
-    <div className="fixed inset-x-3 bottom-20 z-20 mx-auto max-w-lg rounded-2xl border border-line bg-white p-4 shadow-xl" role="dialog" aria-label="한 음씩 연습">
+    <div className="fixed inset-x-3 bottom-20 z-20 mx-auto max-w-lg phone:bottom-[calc(92px+env(safe-area-inset-bottom))] rounded-2xl border border-line bg-white p-4 shadow-xl" role="dialog" aria-label="한 음씩 연습">
       <div className="mb-2 flex items-center justify-between"><span className="font-semibold">{i + 1}/{notes.length}번째 음</span><button className="btn btn-small" onClick={onLeave}>그만하기</button></div>
       <PitchMeter hz={hz} cents={b.mic.active ? cents : null} midi={n.midi} tolerance={pf.tolerance} label={`${noteName(n.midi)} ${nameOf(n.midi, "yul", pf.hwang)}`} />
       {b.mic.active && <div className="mt-2 h-2 overflow-hidden rounded-full bg-tint"><div className="h-full bg-blue" style={{ width: `${done * 100}%` }} /></div>}

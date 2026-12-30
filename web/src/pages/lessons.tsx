@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { patchProgress, useGet } from "../lib/api";
+import { usePhone } from "../lib/phone";
 import { plain } from "../lib/format";
 import type { Course, Lesson } from "../lib/types";
 import { LessonRow } from "../components/lesson-row";
-import { Failed, Loading, Page } from "../components/ui";
+import { Chips, Failed, Icon, Loading, Modal, Page } from "../components/ui";
 
 const states: Record<string, [string, (l: Lesson) => boolean]> = {
   all: ["전체", () => true],
@@ -34,7 +35,7 @@ export function Lessons() {
   const courses = useGet<Course[]>("/courses");
   const lessons = useGet<Lesson[]>("/progress");
   const fav = useFavorite(lessons.data, lessons.set);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(""), [filter, setFilter] = useState(false), phone = usePhone();
   const course = params.get("course") ?? "", type = params.get("type") ?? "", state = params.get("state") ?? "all";
   const put = (k: string, v: string) => setParams((p) => { if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
 
@@ -49,11 +50,15 @@ export function Lessons() {
     <Page title="강의실" actions={<Link className="btn btn-small" to="/videos">동영상 관리</Link>}>
       {error ? <Failed message={error} retry={() => { courses.reload(); lessons.reload(); }} /> : !lessons.data || !courses.data ? <Loading /> : (
         <>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="과정">
+          <div className="strip -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="과정">
             <button className="chip" aria-pressed={!course} onClick={() => put("course", "")}>모든 과정</button>
             {courses.data.map((c) => <button key={c.id} className="chip" aria-pressed={course === c.id} onClick={() => put("course", c.id)}>{c.title}</button>)}
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_9rem_9rem]">
+          {phone ? <div className="mt-3 flex gap-2">
+            <input className="field" type="search" placeholder="제목이나 곡명" aria-label="제목이나 곡명으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="btn flex-none px-3" aria-pressed={!!type || state !== "all"} onClick={() => setFilter(true)}><Icon name="filter" size={20} />{state !== "all" ? states[state]?.[0] : type ? (type === "lecture" ? "강의" : "연주") : "거르기"}</button>
+            {filter && <Modal title="강의 거르기" onClose={() => setFilter(false)}><div className="grid gap-5"><div><p className="mb-2 font-medium">학습 상태</p><Chips label="학습 상태" options={Object.entries(states).map(([k, [n]]) => [k, n] as const)} value={state} onChange={(v) => put("state", v === "all" ? "" : v)} /></div><div><p className="mb-2 font-medium">구분</p><Chips label="강의 구분" options={[["", "모두"], ["lecture", "강의"], ["performance", "연주"]]} value={type} onChange={(v) => put("type", v)} /></div><button className="btn btn-primary" onClick={() => setFilter(false)}>{shown.length}개 보기</button></div></Modal>}
+          </div> : <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_9rem_9rem]">
             <input className="field col-span-2 sm:col-span-1" type="search" placeholder="제목이나 곡명으로 찾기" aria-label="제목이나 곡명으로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
             <select className="field" aria-label="강의 구분" value={type} onChange={(e) => put("type", e.target.value)}>
               <option value="">강의와 연주</option><option value="lecture">강의</option><option value="performance">연주</option>
@@ -61,7 +66,7 @@ export function Lessons() {
             <select className="field" aria-label="학습 상태" value={state} onChange={(e) => put("state", e.target.value === "all" ? "" : e.target.value)}>
               {Object.entries(states).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
             </select>
-          </div>
+          </div>}
           {fav.error && <div className="mt-3"><Failed message={fav.error} /></div>}
           <p className="mt-5 text-sm text-muted" role="status">{shown.length}개</p>
           <ul className="border-t border-line">{shown.map((l) => <LessonRow key={l.id} lesson={l} onFavorite={fav.toggle} showCourse={!course} />)}</ul>

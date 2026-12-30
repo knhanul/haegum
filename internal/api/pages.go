@@ -73,7 +73,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 var contentTypes = map[string]string{
 	".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
 	".wasm": "application/wasm", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8", ".json": "application/json",
-	".mp3": "audio/mpeg", ".txt": "text/plain; charset=utf-8",
+	".mp3": "audio/mpeg", ".png": "image/png", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8",
 }
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {

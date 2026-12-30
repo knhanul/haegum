@@ -20,7 +20,7 @@ export function Journal({ first = "practice" }: { first?: string }) {
   const [params, setParams] = useSearchParams(), tab = params.get("tab") ?? first;
   return (
     <Page title="연습일지">
-      <div className="mb-6 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>
+      <div className="mb-6 flex gap-2 overflow-x-auto pb-1 phone:-mx-4 phone:mb-4 phone:px-4" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>
       {tab === "recordings" ? <Recordings /> : tab === "notes" ? <Notes /> : tab === "progress" || tab === "favorite" ? <Studied favorite={tab === "favorite"} /> : <Practice />}
     </Page>
   );
