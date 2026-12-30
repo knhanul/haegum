@@ -76,6 +76,15 @@ var contentTypes = map[string]string{
 	".mp3": "audio/mpeg", ".png": "image/png", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8",
 }
 
+// icon 은 로그인 없이 부르므로 icons 폴더 안의 파일만 준다. %2f 로 적은 상위 경로는 라우터가 걸러 주지 않는다.
+func (s *Server) icon(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(path.Clean(r.URL.Path), "/icons/") {
+		http.NotFound(w, r)
+		return
+	}
+	s.static(w, r)
+}
+
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	body, err := fs.ReadFile(s.web, name)

@@ -61,7 +61,7 @@ func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st 
 	public.HandleFunc("GET /favicon.svg", s.static)
 	// 홈 화면에 추가할 때 휴대전화가 로그인 정보 없이 받아 간다
 	public.HandleFunc("GET /app.webmanifest", s.static)
-	public.HandleFunc("GET /icons/", s.static)
+	public.HandleFunc("GET /icons/", s.icon)
 
 	s.workerRoutes(public)
 
