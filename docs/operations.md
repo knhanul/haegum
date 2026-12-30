@@ -131,6 +131,7 @@ docker run -d --name haegum-mobile --network none --restart on-failure:3 \
 docker logs -f haegum-mobile
 ```
 
+- 쓰기 마운트가 파일을 모두 root 소유로 보여 주면 기본 사용자(1000)로는 쓸 수 없습니다. 이때는 `--user 0:0` 을 더하고 나머지 제한은 그대로 둡니다. 쓸 수 있는 곳은 `/out` 뿐입니다.
 - `-e LIMIT=1` 을 붙이면 하나만 만들고 끝납니다.
 - `docker stop haegum-mobile` 로 멈추고 `docker start haegum-mobile` 로 이어서 합니다. 끝난 영상은 건너뜁니다.
 - 강의를 더하거나 원본을 바꾸면 스캔을 반영한 뒤 목록을 새로 만들어 다시 실행합니다.
