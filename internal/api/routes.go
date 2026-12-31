@@ -39,6 +39,7 @@ func (s *Server) routes(m *http.ServeMux) {
 		return ok(w, map[string]any{"nickname": sess.Nickname, "csrf_token": sess.CSRF, "expires_at": sess.ExpiresAt}, nil)
 	})
 	on("POST /auth/logout", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		s.links.DropLogin(auth.From(r.Context()).Key())
 		to, err := s.auth.Logout(w, r, auth.From(r.Context()))
 		return ok(w, map[string]string{"redirect": to}, err)
 	})
@@ -276,6 +277,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	})
 
 	s.practiceRoutes(on)
+	s.workshopRoutes(on)
+	s.linkRoutes(on)
 
 	m.HandleFunc("/api/", h(func(w http.ResponseWriter, r *http.Request, uid string) error { return store.ErrNotFound }))
 	m.HandleFunc("/assets/", s.static)

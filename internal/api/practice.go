@@ -623,6 +623,7 @@ func (s *Server) workerRoutes(m *http.ServeMux) {
 			}
 		})
 	}
+	s.engineRoutes(on)
 	page := func(r *http.Request) int { n, _ := strconv.Atoi(r.PathValue("page")); return n }
 	on("POST /claim", func(w http.ResponseWriter, r *http.Request, worker string) error {
 		c, err := s.db.ClaimJob(r.Context(), worker)

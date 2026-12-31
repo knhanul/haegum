@@ -572,6 +572,9 @@ type CaseRow struct {
 
 // Cases 는 기호나 높이로 사용 사례를 찾는다.
 func (d *DB) Cases(ctx context.Context, userID, systemID, raw string, midi, limit int) ([]*CaseRow, error) {
+	if _, err := d.System(ctx, userID, systemID); err != nil {
+		return nil, err
+	}
 	return queryAll(ctx, d, func(r *sql.Rows) (*CaseRow, error) {
 		c := &CaseRow{}
 		return c, r.Scan(&c.VersionID, &c.ScoreID, &c.PieceID, &c.Title, &c.NoteID, &c.Measure, &c.Midi, &c.Prev, &c.Next, &c.PrevRaw, &c.Raw, &c.Source)
@@ -581,11 +584,21 @@ func (d *DB) Cases(ctx context.Context, userID, systemID, raw string, midi, limi
 
 // Evaluate 는 한 곡씩 가리고 맞혀 본 결과다.
 func (d *DB) Evaluate(ctx context.Context, userID, systemID string) (*fingering.Eval, error) {
+	if _, err := d.System(ctx, userID, systemID); err != nil {
+		return nil, err
+	}
 	dict, err := d.loadDict(ctx, userID, systemID)
 	if err != nil {
 		return nil, err
 	}
 	e := dict.Evaluate()
+	// 추천으로 넣은 운지가 원본 기호가 있는 음이나, 바꾼 뒤에도 잠겨 있던 음에 닿았는지 실제 기록에서 센다
+	err = d.QueryRowContext(ctx, `SELECT count(*) FROM fingerings f WHERE f.user_id = ? AND f.system_id = ? AND f.source = 'apply' AND EXISTS (
+		SELECT 1 FROM symbols x JOIN symbol_lines l ON l.version_id = x.version_id AND l.part = x.part AND l.line = x.line
+		WHERE x.version_id = f.version_id AND x.note_id = f.note_id AND l.role = 'fingering' AND l.confirmed_at IS NOT NULL)`, userID, systemID).Scan(&e.Overwrite)
+	if err != nil {
+		return nil, err
+	}
 	return &e, nil
 }
 

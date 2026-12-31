@@ -612,3 +612,14 @@ func (d *DB) RecoverImports(ctx context.Context) error {
 	_, err := d.ExecContext(ctx, `UPDATE import_batches SET state = 'failed', message = '서버가 다시 시작되어 검색을 멈췄습니다. 다시 검색해 주세요', updated_at = ? WHERE state = 'scanning'`, d.now())
 	return err
 }
+
+func (d *DB) SetItemFile(ctx context.Context, id, fileID string) error {
+	return mustChange(d.ExecContext(ctx, `UPDATE import_items SET file_id = ? WHERE id = ?`, fileID, id))
+}
+func (d *DB) DropItem(ctx context.Context, id string) error {
+	_, err := d.ExecContext(ctx, `DELETE FROM import_items WHERE id = ?`, id)
+	return err
+}
+
+// SafeCell 은 표 계산 프로그램이 수식으로 읽지 않게 한다.
+func SafeCell(s string) string { return safeCell(s) }

@@ -474,12 +474,30 @@ type Report struct {
 	Bars        []int          `json:"bars"`  // 차이가 있는 마디
 	HiddenParts []string       `json:"hidden_parts"`
 	Duplicates  []string       `json:"duplicates"`
+	Moved       []string       `json:"moved"` // 내용은 같고 가사 줄 번호만 달라진 것
+}
+
+// lyricLines 는 파트마다 실제로 글자가 있는 가사 줄을 위에서부터 적는다.
+func lyricLines(d *Doc) map[int][]string {
+	seen, out := map[string]bool{}, map[int][]string{}
+	for _, e := range d.Events {
+		for _, s := range e.Syms {
+			if k := fmt.Sprint(e.Part, s.Line); strings.HasPrefix(s.Line, "lyric") && !seen[k] {
+				seen[k] = true
+				out[e.Part] = append(out[e.Part], s.Line)
+			}
+		}
+	}
+	for _, l := range out {
+		sort.Slice(l, func(i, j int) bool { return len(l[i]) < len(l[j]) || len(l[i]) == len(l[j]) && l[i] < l[j] })
+	}
+	return out
 }
 
 // Compare 는 원본(a)의 사건과 변환본(b)의 사건을 자리로 맞춘다. 배열 순서로 맞추지 않으므로 하나가 빠져도 뒤가 밀리지 않는다.
 // ids 는 원본 자리에서 변환본 음표 id 로 가는 지도다.
 func Compare(a, b *Doc) (*Report, map[string]string) {
-	r := &Report{Measures: [2]int{len(a.Measures), len(b.Measures)}, Counts: map[string]int{}, Diffs: []Diff{}, Bars: []int{}, HiddenParts: []string{}, Duplicates: []string{}}
+	r := &Report{Measures: [2]int{len(a.Measures), len(b.Measures)}, Counts: map[string]int{}, Diffs: []Diff{}, Bars: []int{}, HiddenParts: []string{}, Duplicates: []string{}, Moved: []string{}}
 	ids := map[string]string{}
 	bars := map[int]bool{}
 	add := func(e *Event, kind, before, after string) {
@@ -502,6 +520,23 @@ func Compare(a, b *Doc) (*Report, map[string]string) {
 		exact[e.Key()] = e
 		near[loose(e)] = append(near[loose(e)], e)
 	}
+	// 비어 있던 첫 줄이 사라지면 프로그램이 남은 줄의 번호를 당긴다. 줄 수가 같으면 순서대로 견준다
+	rename := map[string]string{}
+	before, after := lyricLines(a), lyricLines(b)
+	for p, l := range before {
+		m := after[p]
+		if len(m) != len(l) {
+			continue
+		}
+		for i := range l {
+			if l[i] != m[i] {
+				rename[fmt.Sprint(p, m[i])] = l[i]
+				r.Moved = append(r.Moved, fmt.Sprintf("%d번 파트 %s → %s", p+1, l[i], m[i]))
+			}
+		}
+	}
+	sort.Strings(r.Moved)
+	texts := func(a, b *Event, add func(*Event, string, string, string)) { compareTexts(a, b, rename, add) }
 	used := map[*Event]bool{}
 	for _, e := range a.Events {
 		r.Texts[0] += countTexts(e)
@@ -572,20 +607,24 @@ func countTexts(e *Event) (n int) {
 	return n
 }
 
-func texts(a, b *Event, add func(*Event, string, string, string)) {
-	pick := func(e *Event) map[string]string {
+func compareTexts(a, b *Event, rename map[string]string, add func(*Event, string, string, string)) {
+	pick := func(e *Event, rename map[string]string) map[string]string {
 		m := map[string]string{}
 		for _, s := range e.Syms {
 			if strings.HasPrefix(s.Line, "lyric") || s.Line == "finger" {
-				if m[s.Line] != "" {
-					m[s.Line] += " "
+				k := s.Line
+				if v := rename[fmt.Sprint(e.Part, k)]; v != "" {
+					k = v
 				}
-				m[s.Line] += s.Raw
+				if m[k] != "" {
+					m[k] += " "
+				}
+				m[k] += s.Raw
 			}
 		}
 		return m
 	}
-	x, y := pick(a), pick(b)
+	x, y := pick(a, nil), pick(b, rename)
 	for k, v := range x {
 		if y[k] != v {
 			kind := "lyric"

@@ -196,7 +196,13 @@ func (d *DB) expireEngine(ctx context.Context) error {
 
 // ClaimEngine 은 오래 기다린 일 하나를 맡긴다. 악보 인식이 도는 동안에는 주지 않는다. 멈춰 둔 묶음의 일도 건너뛴다.
 func (d *DB) ClaimEngine(ctx context.Context, worker, engine string) (c *EngineClaim, err error) {
+	if err := d.abandon(ctx, worker); err != nil {
+		return nil, err
+	}
 	if err := d.expireEngine(ctx); err != nil {
+		return nil, err
+	}
+	if err := d.ExpireJobs(ctx); err != nil {
 		return nil, err
 	}
 	err = d.tx(ctx, func(tx *sql.Tx) error {
@@ -232,6 +238,16 @@ func (d *DB) ClaimEngine(ctx context.Context, worker, engine string) (c *EngineC
 		return nil, err
 	}
 	return c, nil
+}
+
+// abandon 은 다시 켜진 작업기가 새 일을 물으면 앞서 들고 있던 일을 바로 내려놓는다. 작업기는 한 번에 하나만 한다.
+func (d *DB) abandon(ctx context.Context, worker string) error {
+	for _, t := range []string{"engine_jobs", "conversion_jobs"} {
+		if _, err := d.ExecContext(ctx, `UPDATE `+t+` SET lease_until = 0 WHERE state = 'running' AND worker = ?`, worker); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func heavyBusy(ctx context.Context, q querier) (bool, error) {

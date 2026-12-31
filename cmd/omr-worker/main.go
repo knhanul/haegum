@@ -22,6 +22,10 @@ func env(k, def string) string {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "sandbox" {
+		fail(omr.Sandbox(os.Args[2:]).Error()) // 성공하면 다른 프로그램으로 바뀌어 여기로 오지 않는다
+	}
+	omr.Hide()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	host, _ := os.Hostname()
 	limit, err := time.ParseDuration(env("OMR_TIMEOUT", "5m"))
@@ -31,7 +35,8 @@ func main() {
 	w := &omr.Worker{
 		Server: env("OMR_SERVER", ""), Token: env("OMR_WORKER_TOKEN", ""), Name: env("OMR_NAME", host),
 		Bin:     env("OMR_BIN", "/opt/audiveris/bin/Audiveris"),
-		Timeout: limit, Poll: 5 * time.Second, Client: &http.Client{Timeout: 2 * time.Minute},
+		Timeout: limit, Poll: 5 * time.Second, Client: &http.Client{Timeout: 5 * time.Minute},
+		MScore: env("MSCORE_BIN", ""), MScoreLib: env("MSCORE_LIB", ""), EngineTimeout: 3 * time.Minute,
 	}
 	if w.Server == "" || w.Token == "" {
 		fail("OMR_SERVER 와 OMR_WORKER_TOKEN 이 필요합니다")

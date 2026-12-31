@@ -314,3 +314,6 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request, s *Session) (strin
 	w.Header().Set("Clear-Site-Data", `"cache", "storage"`)
 	return a.client.endSessionURL(idToken), nil
 }
+
+// Key 는 로그인 하나를 가리키는 이름표다. 쿠키 값은 알 수 없다.
+func (s *Session) Key() string { return s.tokenHash }
