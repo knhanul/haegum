@@ -152,16 +152,20 @@ func (d *DB) ExpireJobs(ctx context.Context) error {
 
 // ClaimJob 은 가장 오래 기다린 작업 하나를 맡긴다. 한 번에 하나만 돌게, 살아 있는 다른 작업이 있으면 주지 않는다.
 func (d *DB) ClaimJob(ctx context.Context, worker string) (c *Claim, err error) {
+	if err := d.abandon(ctx, worker); err != nil {
+		return nil, err
+	}
+	if err := d.expireEngine(ctx); err != nil {
+		return nil, err
+	}
 	if err := d.ExpireJobs(ctx); err != nil {
 		return nil, err
 	}
 	err = d.tx(ctx, func(tx *sql.Tx) error {
 		now := d.now()
-		var busy int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM conversion_jobs WHERE state = 'running'`).Scan(&busy); err != nil {
+		if busy, err := heavyBusy(ctx, tx); err != nil {
 			return err
-		}
-		if busy > 0 {
+		} else if busy {
 			return ErrNotFound
 		}
 		id, err := queryOne(ctx, tx, func(r *sql.Rows) (s string, err error) { return s, r.Scan(&s) }, `SELECT id FROM conversion_jobs WHERE state = 'queued' ORDER BY created_at LIMIT 1`)

@@ -143,3 +143,44 @@ func TestUpgradeFromV1(t *testing.T) {
 	}
 
 }
+
+// 낱장 PDF 는 이름이 정확히 같은 교재 곡에만 이어지고, 같은 강의의 겹친 연결은 하나로 보인다.
+func TestAttachSheet(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Login(ctx, "https://id.example", "sub", "", false, "hash", "", "csrf", nil, 60_000); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := d.Session(ctx, "hash")
+	id, _ := d.StartScan(ctx)
+	d.FinishScan(ctx, id, []library.File{{Path: "연주/거위의꿈.pdf", Kind: "document", Size: 1, MtimeMS: 1}, {Path: "연주/거위의꿈 2.pdf", Kind: "document", Size: 1, MtimeMS: 1}, {Path: "연주/거위의 꿈.mp4", Kind: "video", Size: 1, MtimeMS: 1}})
+	if _, err := d.ApplyScan(ctx, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE lessons SET song_title = '거위의 꿈'`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := d.SyncPieces(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := d.Pieces(ctx, s.UserID, false)
+	if err != nil || len(list) != 1 || list[0].ScoreCount != 1 || list[0].Instruments != "haegum" {
+		t.Fatalf("%v %+v", err, list)
+	}
+	p, err := d.Piece(ctx, s.UserID, list[0].ID)
+	if err != nil || p.Scores[0].DocumentID == nil || len(p.Links) != 1 || p.Links[0].Own {
+		t.Fatalf("%v %+v", err, p)
+	}
+	if _, err := d.SaveLink(ctx, s.UserID, "", LinkInput{LessonID: p.Links[0].LessonID, PieceID: p.ID, ScoreID: &p.Scores[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = d.Piece(ctx, s.UserID, p.ID); len(p.Links) != 1 || !p.Links[0].Own || p.Links[0].ScoreID == nil {
+		t.Fatalf("겹친 연결 %+v", p.Links)
+	}
+}

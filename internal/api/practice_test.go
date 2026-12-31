@@ -220,6 +220,7 @@ func TestUploadLimits(t *testing.T) {
 
 // 진짜 작업기 코드로 대기, 처리, 실패, 시간 초과, 취소, 열쇠 검사를 확인한다. 인식 프로그램만 셸 스크립트로 바꾼다.
 func TestConversionWorker(t *testing.T) {
+	t.Setenv("OMR_SANDBOX", "off") // 가짜 인식기는 상자 밖 폴더에 있다
 	token := strings.Repeat("w", 40)
 	e := setup(t, func(c *config.Config) { c.WorkerToken = token })
 	e.login()
@@ -383,7 +384,7 @@ func TestBackupIncludesPersonalFiles(t *testing.T) {
 func TestMicrophonePolicy(t *testing.T) {
 	e := setup(t)
 	res, _ := e.do("GET", "/login", nil)
-	if p := res.Header.Get("Permissions-Policy"); !strings.Contains(p, "microphone=(self)") || !strings.Contains(p, "camera=()") {
+	if p := res.Header.Get("Permissions-Policy"); !strings.Contains(p, "microphone=(self)") || !strings.Contains(p, "camera=(self)") {
 		t.Fatal(p)
 	}
 }

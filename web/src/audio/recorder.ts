@@ -1,10 +1,13 @@
 import { api, csrfToken, errorOf, get, setCsrf } from "../lib/api";
-import type { Me, Recording } from "../lib/types";
+import type { Backing, Me, Recording } from "../lib/types";
 import { now } from "./engine";
 import { mic } from "./mic";
 
-export interface TakeInfo { piece_id: string | null; score_id: string | null; title: string; range: unknown; bpm: number | null; duration_ms: number; offset_ms: number; created_at: number }
-export interface Pending { id: string; blob: Blob; info: TakeInfo; error: string }
+export interface TakeInfo { piece_id: string | null; score_id: string | null; title: string; range: unknown; bpm: number | null; duration_ms: number; offset_ms: number; created_at: number; backing?: Backing }
+export interface Pending { id: string; blob: Blob; info: TakeInfo; error: string; user?: string }
+let owner = "";
+/** 다른 계정으로 들어왔을 때 앞사람의 녹음을 보이지 않는다. 지우지는 않는다 */
+export const setTakeOwner = (u: string) => { owner = u; };
 const kinds = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 
 /** 실제 연주를 파일로 담는다. 시작한 오디오 시각을 함께 두어 악보와 맞춘다 */
@@ -44,11 +47,11 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   const d = await db();
   try { return await new Promise<T>((ok, no) => { const r = fn(d.transaction("takes", mode).objectStore("takes")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } finally { d.close(); }
 }
-export const pendingTakes = () => tx<Pending[]>("readonly", (s) => s.getAll()).catch(() => [] as Pending[]);
+export const pendingTakes = () => tx<Pending[]>("readonly", (s) => s.getAll()).then((l) => l.filter((p) => !p.user || p.user === owner)).catch(() => [] as Pending[]);
 export const dropPending = (id: string) => tx("readwrite", (s) => s.delete(id));
 
 export async function uploadFile(blob: Blob, kind: string, name: string, onProgress?: (p: number) => void): Promise<{ id: string; name: string; mime: string; size_bytes: number }> {
-  const url = `/api/v1/files?kind=${kind}&name=${encodeURIComponent(name)}`;
+  const url = `/api/v1/files?kind=${kind}&name=${encodeURIComponent(name)}${blob.type.startsWith("video/") ? "&video=1" : ""}`;
   if (!onProgress) {
     const send = () => fetch(url, { method: "POST", headers: { "x-csrf-token": csrfToken() }, body: blob });
     let res = await send().catch(() => { throw new Error("서버에 연결할 수 없습니다."); });
@@ -69,14 +72,14 @@ export async function uploadFile(blob: Blob, kind: string, name: string, onProgr
 
 /** 저장에 실패하면 이 기기에 남겨 두고 나중에 다시 올린다 */
 export async function saveTake(id: string, blob: Blob, info: TakeInfo): Promise<Recording> {
-  await tx("readwrite", (s) => s.put({ id, blob, info, error: "" } satisfies Pending)).catch(() => {}); // 먼저 이 기기에 둔다
+  await tx("readwrite", (s) => s.put({ id, blob, info, error: "", user: owner } satisfies Pending)).catch(() => {}); // 먼저 이 기기에 둔다
   try {
-    const f = await uploadFile(blob, "recording", `${info.title || "녹음"}.${blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"}`);
+    const f = await uploadFile(blob, "recording", `${info.title || "녹음"}.${blob.type === "video/mp4" ? "mp4" : blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"}`);
     const r = await api<Recording>("POST", "/recordings", { ...info, file_id: f.id });
     await dropPending(id).catch(() => {});
     return r;
   } catch (e) {
-    await tx("readwrite", (s) => s.put({ id, blob, info, error: (e as Error).message } satisfies Pending)).catch(() => {});
+    await tx("readwrite", (s) => s.put({ id, blob, info, error: (e as Error).message, user: owner } satisfies Pending)).catch(() => {});
     throw e;
   }
 }

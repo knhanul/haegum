@@ -196,3 +196,36 @@ func (s *Store) Adopt(from, to string) error {
 	}
 	return os.Rename(s.Path(from), s.Path(to))
 }
+
+// Sum 은 파일 이름표로 쓰는 내용 지문이다.
+func Sum(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+// Temp 는 큰 올리기를 잠시 받을 파일이다. 만들자마자 이름을 지워 꺼져도 남지 않는다.
+func (s *Store) Temp() (*os.File, error) {
+	if err := s.Room(); err != nil {
+		return nil, err
+	}
+	f, err := os.CreateTemp(s.dir, ".upload-*")
+	if err != nil {
+		return nil, err
+	}
+	return f, os.Remove(f.Name())
+}
+
+// Room 은 새 파일을 쓸 여유가 있는지 본다.
+func (s *Store) Room() error {
+	if err := s.Ready(); err != nil {
+		return err
+	}
+	free, err := s.free()
+	if err != nil {
+		return err
+	}
+	if free <= keepFree {
+		return ErrFull
+	}
+	return nil
+}

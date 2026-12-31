@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { leaveStage, now, takeStage, wake } from "../audio/engine";
 import { micText, useMic } from "../audio/mic";
 import { drone, loadPiano, piano } from "../audio/sounds";
@@ -10,6 +10,7 @@ import { Check, Chips, Failed, Icon, Level, Page, Stepper } from "../components/
 import { usePhone } from "../lib/phone";
 import { api, useGet } from "../lib/api";
 import { useKeys, useWakeLock } from "../lib/keys";
+import { toolPath } from "../lib/menu";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import type { Doc } from "../lib/types";
 import { defaultRoot, fingerings, scales, sequence, tunings, type Scale, type Way } from "../music/haegum";
@@ -22,24 +23,25 @@ import { useLog } from "../practice/log";
 import { useTransport } from "../practice/use-transport";
 import { JangdanRow } from "./practice";
 
-const tabs = [["tune", "조율"], ["bow", "운궁"], ["scale", "운지와 음계"], ["ear", "청음"], ["metronome", "메트로놈"], ["piano", "피아노 기준음"], ["jangdan", "장단"]] as const;
-type Tab = (typeof tabs)[number][0];
-/** 휴대전화 첫 화면에 보이는 도구. 홈의 바로 연습도 같은 목록을 쓴다 */
-export const tools: [Tab, string, string][] = [["tune", "조율", "두 줄을 맞춥니다"], ["bow", "운궁", "활을 고르게 씁니다"], ["scale", "운지와 음계", "짚는 자리와 음정"], ["ear", "청음", "듣고 따라 켭니다"], ["metronome", "메트로놈", "박자와 빠르기"], ["piano", "기준음", "피아노와 지속음"], ["jangdan", "장단", "장구 장단을 듣습니다"]];
-export default function BasicsPage() {
-  const phone = usePhone(), [params, setParams] = useSearchParams(), tab = (tabs.some(([k]) => k === params.get("tab")) ? params.get("tab") : "tune") as Tab;
+const names = { tune: "조율", metronome: "메트로놈", piano: "피아노 기준음", ear: "청음", bow: "운궁", scale: "운지와 음계", jangdan: "장단" } as const;
+type Tab = keyof typeof names;
+type Group = "tune" | "basics" | "jangdan";
+/** 악기와 상관없는 도구, 해금을 익히는 연습, 장단을 화면마다 나눈다 */
+const groups: Record<Group, { title: string; tabs: Tab[]; back: string }> = { tune: { title: "조율·메트로놈", tabs: ["tune", "metronome", "piano", "ear"], back: "/more" }, basics: { title: "기초연습", tabs: ["bow", "scale"], back: "/instrument" }, jangdan: { title: "장단", tabs: ["jangdan"], back: "/instrument" } };
+const tips: Partial<Record<Tab, string>> = { tune: "두 줄을 맞춥니다", bow: "활을 고르게 씁니다", scale: "짚는 자리와 음정", ear: "듣고 따라 켭니다", metronome: "박자와 빠르기", piano: "피아노와 지속음" };
+export default function BasicsPage({ group }: { group: Group }) {
+  const phone = usePhone(), [params, setParams] = useSearchParams(), g = groups[group], want = params.get("tab") as Tab | null, tab = want && g.tabs.includes(want) ? want : g.tabs[0];
+  if (want && want in names && !g.tabs.includes(want)) return <Navigate replace to={toolPath(want)} />; // 옛 주소
   const tool = <>{tab === "tune" && <Tuning />}{tab === "bow" && <BowTrainer />}{tab === "scale" && <ScaleTrainer />}{tab === "ear" && <EarTrainer />}{tab === "metronome" && <MetronomeTool />}{tab === "piano" && <PianoTool />}{tab === "jangdan" && <JangdanTool />}</>;
-  if (phone && !params.get("tab")) return (
-    <Page title="기초연습">
-      <ul className="grid gap-2">{tools.map(([k, n, tip]) => <li key={k}><Link className="flex min-h-[68px] items-center gap-4 rounded-2xl bg-tint px-4 active:bg-blue-soft" to={`/basics?tab=${k}`}><span className="text-blue-dark"><Icon name={k} size={28} /></span><span className="flex-1"><b className="block text-lg leading-tight">{n}</b><span className="text-sm text-muted">{tip}</span></span><span className="text-muted"><Icon name="right" size={18} /></span></Link></li>)}</ul>
-    </Page>
-  );
-  if (phone) return <Page title={tabs.find(([k]) => k === tab)![1]} back="/basics">{tool}</Page>;
+  const row = (to: string, icon: Parameters<typeof Icon>[0]["name"], n: string, tip?: string) => <li key={to}><Link className="flex min-h-[72px] items-center gap-4 border-b border-line active:bg-tint" to={to}><span className="text-blue-dark"><Icon name={icon} size={28} /></span><span className="flex-1"><b className="block text-lg leading-tight">{n}</b><span className="text-sm text-muted">{tip}</span></span><span className="text-muted"><Icon name="right" size={18} /></span></Link></li>;
+  if (phone && !want && g.tabs.length > 1) return <Page title={g.title} back={g.back}><ul>{g.tabs.map((k) => row(toolPath(k), k, names[k], tips[k]))}{group === "basics" && row("/drills", "drill", "악보 읽기 문제", "음, 리듬, 도약을 문제로 익힙니다")}</ul></Page>;
+  if (phone) return <Page title={names[tab]} back={g.tabs.length > 1 ? `/${group}` : g.back}>{tool}</Page>;
   return (
-    <Page title="기초연습">
-      <div className="mb-6 flex gap-2 overflow-x-auto pb-1" role="tablist" ref={(e) => { const a = e?.querySelector<HTMLElement>("[aria-selected=true]"); if (e && a) e.scrollLeft = a.offsetLeft - e.offsetLeft - 40; }}>{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams((p) => { p.set("tab", k); return p; }, { replace: true })}>{n}</button>)}</div>
-      {tool}
-    </Page>
+    <main className="desk">
+      <header className="desk-bar"><h1>{g.title}</h1></header>
+      {g.tabs.length > 1 && <div className="tabs" role="tablist" aria-label={g.title}>{g.tabs.map((k) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setParams((p) => { p.set("tab", k); return p; }, { replace: true })}>{names[k]}</button>)}{group === "basics" && <Link to="/drills">악보 읽기 문제</Link>}</div>}
+      <div className="desk-body"><div className="desk-page">{tool}</div></div>
+    </main>
   );
 }
 
@@ -92,7 +94,7 @@ function Tuning() {
   return (
     <Tool cols="lg:grid-cols-[1.3fr_1fr]" title="조율 설정" main={
       <section className="card grid content-start gap-4">
-        <div className="grid grid-cols-2 gap-2">{([["in", s.inner, "안줄"], ["out", s.outer, "바깥줄"]] as const).map(([k, m, n]) => <button key={k} aria-pressed={target === k} className="rounded-2xl border-2 border-line p-4 text-left aria-pressed:border-blue aria-pressed:bg-blue-soft" onClick={() => setTarget(k)}><span className="block font-semibold">{n}</span><span className="block text-3xl font-bold">{noteName(m)}</span><span className="text-sm text-muted">{(pf.a4 * 2 ** ((m - 69) / 12)).toFixed(1)}Hz · {nameOf(m, "yul", pf.hwang)}</span>{got[k] !== undefined && <span className={`mt-1 block text-sm font-semibold ${Math.abs(got[k]!) <= pf.tolerance ? "text-[#0b6b40]" : "text-loop"}`}>{got[k]! > 0 ? "+" : ""}{got[k]!.toFixed(0)}센트{Math.abs(got[k]!) <= pf.tolerance ? " 맞음" : ""}</span>}</button>)}</div>
+        <div className="grid grid-cols-2 gap-2">{([["in", s.inner, "안줄"], ["out", s.outer, "바깥줄"]] as const).map(([k, m, n]) => <button key={k} aria-pressed={target === k} className="rounded-2xl border-2 border-line p-4 text-left aria-pressed:border-blue aria-pressed:bg-blue-soft" onClick={() => setTarget(k)}><span className="block font-semibold">{n}</span><span className="block text-3xl font-bold">{noteName(m)}</span><span className="text-sm text-muted">{(pf.a4 * 2 ** ((m - 69) / 12)).toFixed(1)}Hz · {nameOf(m, "yul", pf.hwang)}</span>{got[k] !== undefined && <span className={`mt-1 block text-sm font-semibold ${Math.abs(got[k]!) <= pf.tolerance ? "text-good" : "text-loop"}`}>{got[k]! > 0 ? "+" : ""}{got[k]!.toFixed(0)}센트{Math.abs(got[k]!) <= pf.tolerance ? " 맞음" : ""}</span>}</button>)}</div>
         <PitchMeter big={phone} hz={f?.hz ?? 0} cents={mic.active ? cents : null} midi={midi} tolerance={pf.tolerance} />
         <p className="text-center" data-testid="tune-hold">{mic.active ? `맞는 음을 ${held[target].toFixed(1)}초 유지` : "마이크를 켜고 개방현을 길게 켜세요."}</p>
         <Dock><MicButton mic={mic} main /><button className="btn" onClick={() => { stopDrone(); void tone.play([midi], 3); }}>{phone ? "피아노" : "피아노로 듣기"}</button><button className="btn" aria-pressed={droning} onClick={() => void toggleDrone()}>{droning ? "지속음 끄기" : phone ? "지속음" : "지속음으로 듣기"}</button></Dock>
@@ -133,7 +135,7 @@ function BowTrainer() {
           <path d={Array.from({ length: 41 }, (_, i) => `${i ? "L" : "M"}${(i / 40) * W},${110 - dynamicAt(b.shape, d?.dir === "push" ? 1 - i / 40 : i / 40) * 100}`).join(" ") + ` L${W},110 L0,110 Z`} fill="#e2edff" stroke="#026ef8" strokeWidth="2" />
           <text x="6" y="20" fontSize="19" fill="#55627d">세게</text><text x="6" y="104" fontSize="19" fill="#55627d">여리게</text>
           <line x1="0" x2={W} y1="140" y2="140" stroke="#0d1b3d" strokeWidth="5" strokeLinecap="round" />
-          {Array.from({ length: Math.max(1, b.beats) + 1 }, (_, i) => <line key={i} x1={(i / Math.max(1, b.beats)) * W} x2={(i / Math.max(1, b.beats)) * W} y1="132" y2="148" stroke="#8b96ab" />)}
+          {Array.from({ length: Math.max(1, b.beats) + 1 }, (_, i) => <line key={i} x1={(i / Math.max(1, b.beats)) * W} x2={(i / Math.max(1, b.beats)) * W} y1="132" y2="148" stroke="var(--color-muted)" />)}
           <g transform={`translate(${Math.min(W - 12, Math.max(12, bowX * W))},0)`}><line y1="0" y2="152" stroke="#d9480f" strokeWidth="3" /><circle cy="140" r="12" fill="#d9480f" /></g>
           <text x="0" y="176" fontSize="19" fill="#55627d">왼쪽 (활 손잡이 쪽)</text><text x={W} y="176" textAnchor="end" fontSize="19" fill="#55627d">오른쪽 (활 끝)</text>
         </svg>
@@ -241,7 +243,7 @@ function EarTrainer() {
           {q.length > 0 && <div className="grid grid-cols-2 gap-2"><button className="btn" onClick={() => void tone.play(q, 0.7, 0.75)}>다시 듣기</button><button className="btn" onClick={() => setShow(!show)}>{show ? "답 가리기" : "답 보기"}</button></div>}
         </> : <div className="flex flex-wrap justify-center gap-2"><button className="btn btn-primary min-h-[56px] text-lg" onClick={make}>{q.length ? "새 문제 듣기" : "문제 듣기"}</button>{q.length > 0 && <><button className="btn min-h-[56px]" onClick={() => void tone.play(q, 0.7, 0.75)}>다시 듣기</button>{listening ? <button className="btn min-h-[56px] border-loop text-loop" onClick={finish}>다 켰어요</button> : <button className="btn min-h-[56px]" onClick={() => void answer()}>따라 켜기</button>}<button className="btn min-h-[56px]" onClick={() => setShow(!show)}>{show ? "답 가리기" : "답 보기"}</button></>}</div>}
         {micText[mic.state] && <p className="text-sm text-loop" role="alert">{micText[mic.state]}</p>}{listening && <p role="status">듣고 있습니다. {hz ? noteName(69 + 12 * Math.log2(hz / pf.a4)) : ""}</p>}
-        {q.length > 0 && <ol className="flex flex-wrap justify-center gap-2">{q.map((m, i) => { const r = result?.[i]; return <li key={i} className="grid min-w-20 rounded-xl bg-tint px-3 py-2"><b className="text-xl">{show ? nameOf(m, ["pyeong", "gyemyeon", "yul"].includes(sid) ? "yul" : "solfege", pf.hwang) : "?"}</b>{r && <span className={`text-sm font-semibold ${r.cents !== null && Math.abs(r.cents) <= 50 ? "text-[#0b6b40]" : "text-loop"}`}>{r.cents === null ? "들리지 않음" : Math.abs(r.cents) <= 50 ? `맞음 ${r.cents > 0 ? "+" : ""}${r.cents}` : `${Math.round(Math.abs(r.cents) / 100)}반음 ${r.cents > 0 ? "높음" : "낮음"}`}</span>}</li>; })}</ol>}
+        {q.length > 0 && <ol className="flex flex-wrap justify-center gap-2">{q.map((m, i) => { const r = result?.[i]; return <li key={i} className="grid min-w-20 rounded-xl bg-tint px-3 py-2"><b className="text-xl">{show ? nameOf(m, ["pyeong", "gyemyeon", "yul"].includes(sid) ? "yul" : "solfege", pf.hwang) : "?"}</b>{r && <span className={`text-sm font-semibold ${r.cents !== null && Math.abs(r.cents) <= 50 ? "text-good" : "text-loop"}`}>{r.cents === null ? "들리지 않음" : Math.abs(r.cents) <= 50 ? `맞음 ${r.cents > 0 ? "+" : ""}${r.cents}` : `${Math.round(Math.abs(r.cents) / 100)}반음 ${r.cents > 0 ? "높음" : "낮음"}`}</span>}</li>; })}</ol>}
         {tone.error && <Failed message={tone.error} />}
       </section>
     </div>
@@ -269,7 +271,7 @@ function MetronomeTool() {
         <p className="text-7xl font-bold tabular-nums" data-testid="metro-bpm">{st.phase && st.state !== "idle" ? Math.round(st.phase.bpm * st.t.rate) : m.bpm}<span className="ml-1 text-xl font-medium text-muted">BPM</span></p>
         <input type="range" min={20} max={240} value={Math.min(240, m.bpm)} aria-label="빠르기" className="h-10 w-full accent-blue" onChange={(e) => setBpm(Number(e.target.value))} />
         <div className={phone ? "grid grid-cols-4 gap-2 [&>:last-child]:col-span-4" : "flex flex-wrap justify-center gap-2"}>{[-5, -1, 1, 5].map((d) => <button key={d} className="btn" onClick={() => setBpm(m.bpm + d)}>{d > 0 ? "+" : "−"}{Math.abs(d)}</button>)}<button className="btn" onPointerDown={(e) => { const v = tap.current.hit(e.timeStamp); if (v) setBpm(v); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.repeat) { const v = tap.current.hit(e.timeStamp); if (v) setBpm(v); } }}>두드려 맞추기</button></div>
-        {m.visual && <div className="flex flex-wrap justify-center gap-2" aria-label="박">{Array.from({ length: m.beats }, (_, i) => <button key={i} aria-label={`${i + 1}박 ${["약", "중", "강", "소리 없음"][m.accents[i] ?? 0]}`} title="누르면 세기가 바뀝니다" className={`grid place-items-center rounded-full border-2 font-bold ${["size-9", "size-11", "size-13", "size-9 border-dashed"][m.accents[i] ?? 0]} ${beat === i && st.state === "playing" ? (i ? "border-blue bg-blue text-white" : "border-loop bg-loop text-white") : "border-[#aeb7c7]"} ${silent ? "opacity-50" : ""}`} onClick={() => set({ accents: m.accents.map((a, k) => (k === i ? (((a + 1) % 4) as Accent) : a)) })}>{i + 1}</button>)}</div>}
+        {m.visual && <div className="flex flex-wrap justify-center gap-2" aria-label="박">{Array.from({ length: m.beats }, (_, i) => <button key={i} aria-label={`${i + 1}박 ${["약", "중", "강", "소리 없음"][m.accents[i] ?? 0]}`} title="누르면 세기가 바뀝니다" className={`grid place-items-center rounded-full border-2 font-bold ${["size-9", "size-11", "size-13", "size-9 border-dashed"][m.accents[i] ?? 0]} ${beat === i && st.state === "playing" ? (i ? "border-blue bg-blue text-white" : "border-loop bg-loop text-white") : "border-edge"} ${silent ? "opacity-50" : ""}`} onClick={() => set({ accents: m.accents.map((a, k) => (k === i ? (((a + 1) % 4) as Accent) : a)) })}>{i + 1}</button>)}</div>}
         <p className="h-6 text-muted" role="status">{done ? "정한 시간이 끝났습니다." : silent ? "소리 없는 마디입니다. 속으로 박을 세세요." : st.phase?.kind === "count" ? "예비 박" : ""}</p>
         <div className="flex justify-center"><PlayBar st={st} start={start} label={phone ? "켜기" : "메트로놈 켜기"} /></div>
       </section>
@@ -303,8 +305,8 @@ function PianoTool() {
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><Stepper label="옥타브" value={oct} min={1} max={6} onChange={(v) => { setOct(v); setPrefs({ octave: v }); }} /><Chips label="음 이름" options={[["note", "음이름"], ["solfege", "계이름"], ["yul", "율명"]]} value={style} onChange={setStyle} /></div>
       <div className="relative h-56 touch-manipulation select-none" role="group" aria-label="피아노 건반">
-        {keys.map((m, i) => <button key={m} aria-label={noteName(m)} className={`absolute inset-y-0 rounded-b-lg border border-[#aeb7c7] pb-2 text-xs font-semibold sm:text-sm ${last === m ? "bg-blue-soft" : "bg-white"} flex items-end justify-center`} style={{ left: `${i * ww}%`, width: `${ww}%` }} onPointerDown={() => hit(m)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit(m); } }}>{nameOf(m, style, pf.hwang, 0)}</button>)}
-        {black.map((m) => { const o = Math.floor((m - base) / 12), k = (m - base) % 12, at = o * 7 + { 1: 1, 3: 2, 6: 4, 8: 5, 10: 6 }[k]!; return <button key={m} aria-label={noteName(m)} className={`absolute top-0 z-10 h-[60%] rounded-b-md ${last === m ? "bg-blue" : "bg-ink"}`} style={{ left: `${at * ww - ww * 0.32}%`, width: `${ww * 0.64}%` }} onPointerDown={() => hit(m)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit(m); } }} />; })}
+        {keys.map((m, i) => <button key={m} aria-label={noteName(m)} className={`absolute inset-y-0 rounded-b-lg border border-edge pb-2 text-xs font-semibold sm:text-sm ${last === m ? "bg-blue-soft" : "bg-panel"} flex items-end justify-center`} style={{ left: `${i * ww}%`, width: `${ww}%` }} onPointerDown={() => hit(m)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit(m); } }}>{nameOf(m, style, pf.hwang, 0)}</button>)}
+        {black.map((m) => { const o = Math.floor((m - base) / 12), k = (m - base) % 12, at = o * 7 + { 1: 1, 3: 2, 6: 4, 8: 5, 10: 6 }[k]!; return <button key={m} aria-label={noteName(m)} className={`absolute top-0 z-10 h-[60%] rounded-b-md ${last === m ? "bg-blue" : "bg-solid"}`} style={{ left: `${at * ww - ww * 0.32}%`, width: `${ww * 0.64}%` }} onPointerDown={() => hit(m)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit(m); } }} />; })}
       </div>
       <p className="text-center text-lg font-bold" role="status">{last !== null && `${noteName(last)} · ${nameOf(last, "yul", pf.hwang)} · ${(pf.a4 * 2 ** ((last - 69) / 12)).toFixed(1)}Hz`}</p>
       <div className="flex flex-wrap gap-2"><button className="btn" aria-pressed={!!dr.current} onClick={() => void sustain()}>{dr.current ? "지속음 끄기" : "지속음"}</button><button className="btn" disabled={last === null} aria-pressed={on && !dr.current} onClick={() => { if (on) return stop(); const e = every || 3; setEvery(e); setOn(true); void tone.play([last!], 2); }}>{on && !dr.current ? "되풀이 끄기" : "되풀이"}</button><Chips label="되풀이 간격" options={[[2, "2초"], [3, "3초"], [5, "5초"], [8, "8초"]]} value={every || 3} onChange={setEvery} /></div>

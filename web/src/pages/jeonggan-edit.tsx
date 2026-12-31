@@ -79,7 +79,7 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
   return (
     <div className="bench" data-panel="open">
       <header className="bench-top">
-        <Link className="iconbtn text-xl" aria-label="돌아가기" to={doc.piece_id ? `/pieces/${doc.piece_id}#jeonggan` : "/scores"}>←</Link>
+        <Link className="iconbtn text-xl" aria-label="돌아가기" to={doc.piece_id ? `/arrange?piece=${doc.piece_id}#jeonggan` : "/scores"}>←</Link>
         <input className="min-w-0 flex-1 rounded-lg px-2 py-1 text-lg font-bold hover:bg-tint" aria-label="정간보 이름" value={name} onChange={(e) => setName(e.target.value)} />
         <span className="text-sm text-muted max-sm:sr-only" role="status">{{ saved: "저장됨", saving: "저장 중", dirty: "", failed: "저장 못함" }[state]}</span>{state === "failed" && <button className="btn btn-small" onClick={() => void save()}>다시 저장</button>}
         <button className="iconbtn" aria-label="되돌리기" disabled={!past.current.length} onClick={() => undo(past.current, future.current)}><Icon name="undo" /></button>
@@ -111,7 +111,7 @@ function Bench({ doc }: { doc: Doc<Jeonggan> }) {
         <label className="grid gap-1">장단<select className="field" value={j.jangdan ?? ""} onChange={(e) => change({ ...j, jangdan: e.target.value || undefined, groups: groupsFor(e.target.value, j.per) })}><option value="">정하지 않음</option>{jangdans.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <Stepper label="빠르기 (한 정간)" value={j.bpm} min={10} max={240} unit="BPM" onChange={(bpm) => change({ ...j, bpm })} />
         <label className="grid gap-1">황종의 실제 높이<select className="field" value={j.hwang} onChange={(e) => change({ ...j, hwang: Number(e.target.value) })}>{Array.from({ length: 13 }, (_, i) => 58 + i).map((m) => <option key={m} value={m}>{noteName(m)}{m === 63 ? " (해금 정악)" : m === 60 ? " (C 기준)" : ""}</option>)}</select></label>
-        {j.memo && <p className="rounded-xl bg-[#fff0d0] px-3 py-2 text-sm text-[#7a4d00]">{j.memo} <button className="underline" onClick={() => change({ ...j, memo: undefined })}>확인함</button></p>}
+        {j.memo && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{j.memo} <button className="underline" onClick={() => change({ ...j, memo: undefined })}>확인함</button></p>}
         <Check label="율명을 한글로 보기" on={hangul} onChange={setHangul} />
         <div className="flex flex-wrap gap-2"><button className="btn" onClick={() => { try { downloadBlob(new Blob([toStaff(j)], { type: "application/vnd.recordare.musicxml+xml" }), `${name}.musicxml`); } catch (e) { setErr((e as Error).message); setSetup(false); } }}>오선보(MusicXML)로 받기</button><button className="btn" onClick={() => { setSetup(false); setHistory(true); }}>저장 기록</button></div>
         <p className="text-sm text-muted">오선보로 바꾸면 음 높이와 길이는 그대로 옮기고, 시김새는 글자로만 남습니다. 활과 손가락 표시는 옮기지 않습니다.</p>

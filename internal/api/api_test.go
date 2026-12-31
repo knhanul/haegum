@@ -27,6 +27,8 @@ import (
 	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/nunitest"
+	"github.com/knhanul/haegum/internal/omr"
+	"github.com/knhanul/haegum/internal/scoretest"
 	"github.com/knhanul/haegum/internal/store"
 )
 
@@ -42,6 +44,17 @@ type env struct {
 }
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "sandbox" { // 작업기가 자기 자신을 다시 실행한다
+		fmt.Fprintln(os.Stderr, omr.Sandbox(os.Args[2:]))
+		os.Exit(1)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "fake-mscore" {
+		if err := scoretest.FakeEngine(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	if os.Getenv("LOGS") == "" {
 		slog.SetDefault(slog.New(slog.DiscardHandler))
 	}

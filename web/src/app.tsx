@@ -1,15 +1,18 @@
-import { createContext, lazy, Suspense, use, useEffect, useLayoutEffect, useState } from "react";
-import { BrowserRouter, Link, NavLink, Outlet, Route, Routes, useLocation, useNavigationType } from "react-router";
+import { createContext, lazy, Suspense, use, useEffect, useState } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
 import { api, get, loadMe, sessionLost } from "./lib/api";
 import type { Me, Settings } from "./lib/types";
-import { Failed, Icon, Loading, Page } from "./components/ui";
+import { Failed, Loading, Page } from "./components/ui";
+import { Shell } from "./components/shell";
+import { setTakeOwner } from "./audio/recorder";
+import { remote } from "./lib/link";
+import { wipeOffline, readyOffline } from "./lib/offline";
 import { Home } from "./pages/home";
 import { Lessons } from "./pages/lessons";
 import { Journal } from "./pages/journal";
 import { Library } from "./pages/library";
 import { RoutineBand } from "./components/routine-band";
 import { loadPrefs } from "./lib/prefs";
-import { usePhone } from "./lib/phone";
 import { flushLogs } from "./practice/log";
 
 // PDF.js, 악보 그리기, 피아노 음원은 크기가 커서 쓰는 화면을 열 때만 받는다
@@ -26,6 +29,21 @@ const Follow = lazy(() => import("./pages/follow"));
 const Videos = lazy(() => import("./pages/videos").then((m) => ({ default: m.VideosPage })));
 const Basics = lazy(() => import("./pages/basics"));
 const RecordingView = lazy(() => import("./pages/recording"));
+const Import = lazy(() => import("./pages/import"));
+const Dictionary = lazy(() => import("./pages/dictionary"));
+const Arrange = lazy(() => import("./pages/arrange"));
+const Song = lazy(() => import("./pages/song"));
+const ArrangeHome = lazy(() => import("./pages/arrange-home"));
+const InstrumentView = lazy(() => import("./pages/instrument"));
+const Stand = lazy(() => import("./pages/stand"));
+const Setlists = lazy(() => import("./pages/setlists"));
+const LinkView = lazy(() => import("./pages/link"));
+const RemoteView = lazy(() => import("./pages/link").then((m) => ({ default: m.RemotePage })));
+const Capture = lazy(() => import("./pages/capture"));
+const Record = lazy(() => import("./pages/record"));
+const Drills = lazy(() => import("./pages/drills"));
+const More = lazy(() => import("./pages/more"));
+const Offline = lazy(() => import("./pages/more").then((m) => ({ default: m.OfflinePage })));
 const SettingsView = lazy(() => import("./pages/settings").then((m) => ({ default: m.SettingsPage })));
 
 interface Session { me: Me; settings: Settings; saveSettings: (s: Partial<Settings>) => void; logout: () => void }
@@ -44,6 +62,9 @@ export function App() {
       await loadPrefs().catch(() => {}); // 개인 설정을 못 읽어도 기본값으로 쓸 수 있다
       setBoot({ me, settings });
       void flushLogs();
+      void remote.resume();
+      void readyOffline(me.user_key);
+      setTakeOwner(me.user_key ?? "");
     }).catch((e: Error) => setError(e.message));
   };
   useEffect(start, []);
@@ -59,6 +80,7 @@ export function App() {
   useEffect(() => {
     if (ended !== "logout") return;
     // 학습 화면이 내려가며 보낸 마지막 기록이 먼저 도착하게 잠깐 기다린다
+    void wipeOffline(); // 로그아웃한 기기에는 저장한 악보도 남기지 않는다
     const t = setTimeout(() => {
       api<{ redirect: string }>("POST", "/auth/logout").then((r) => location.replace(r.redirect), () => location.replace("/login"));
     }, 400);
@@ -89,17 +111,36 @@ export function App() {
         <Routes>
           <Route path="/learn/:id" element={<Learn />} />
           <Route path="/practice/:id" element={<Practice />} />
+          <Route path="/song/:id" element={<Song />} />
           <Route path="/jeonggan/:id" element={<Jeonggan />} />
           <Route path="/jeonggan/:id/practice" element={<PracticeJeonggan />} />
           <Route path="/follow/:lessonId/:linkId" element={<Follow />} />
           <Route path="/edit/:id" element={<Edit />} />
-          <Route path="/convert/:id" element={<Convert />} />
+          <Route path="/stand/:id" element={<Stand />} />
+          <Route path="/remote" element={<RemoteView />} />
           <Route element={<Shell />}>
+            <Route path="/convert/:id" element={<Convert />} />
+            <Route path="/import" element={<Import />} />
+            <Route path="/dictionary" element={<Dictionary />} />
+            <Route path="/arrange" element={<ArrangeHome />} />
+            <Route path="/instrument" element={<InstrumentView />} />
+            <Route path="/arrange/:id" element={<Arrange />} />
+            <Route path="/arrange/:id/again" element={<Arrange again />} />
+            <Route path="/setlists" element={<Setlists />} />
+            <Route path="/link" element={<LinkView />} />
+            <Route path="/capture" element={<Capture />} />
+            <Route path="/record" element={<Record />} />
+            <Route path="/drills" element={<Drills />} />
+            <Route path="/more" element={<More />} />
+            <Route path="/offline" element={<Offline />} />
+            <Route path="/home" element={<Navigate to="/" replace />} />
             <Route index element={<Home />} />
             <Route path="/lessons" element={<Lessons />} />
             <Route path="/videos" element={<Videos />} />
             <Route path="/scores" element={<Library />} />
-            <Route path="/basics" element={<Basics />} />
+            <Route path="/basics" element={<Basics group="basics" />} />
+            <Route path="/tune" element={<Basics group="tune" />} />
+            <Route path="/jangdan" element={<Basics group="jangdan" />} />
             <Route path="/scores/new" element={<Upload />} />
             <Route path="/pieces/:id" element={<PieceView />} />
             <Route path="/recordings/:id" element={<RecordingView />} />
@@ -107,64 +148,12 @@ export function App() {
             <Route path="/scores/:id" element={<ScoreView />} />
             <Route path="/my" element={<Journal first="progress" />} />
             <Route path="/settings" element={<SettingsView />} />
-            <Route path="*" element={<Page title="찾을 수 없는 화면입니다"><NavLink className="btn" to="/">홈으로</NavLink></Page>} />
+            <Route path="*" element={<Page title="찾을 수 없는 화면입니다"><Link className="btn" to="/">홈으로</Link></Page>} />
           </Route>
         </Routes>
         </Suspense>
         <RoutineBand />
       </BrowserRouter>
     </Ctx>
-  );
-}
-
-const menu = [["/", "홈"], ["/basics", "기초연습"], ["/scores", "악보실"], ["/lessons", "강의실"], ["/journal", "연습일지"]];
-
-/** 휴대전화 아래쪽 메뉴. 곡이나 녹음처럼 안으로 들어간 화면에서도 어디에 있는지 보인다 */
-const bottom = [["/", "홈", "home", /^\/$/], ["/basics", "기초연습", "basics", /^\/basics/], ["/scores", "악보실", "score", /^\/(scores|pieces)/], ["/lessons", "강의실", "lesson", /^\/(lessons|videos)/], ["/journal", "일지", "journal", /^\/(journal|my|recordings)/]] as const;
-function TabBar() {
-  const { pathname } = useLocation();
-  return (
-    <nav className="tabbar" aria-label="메뉴">
-      {bottom.map(([to, label, icon, at]) => <Link key={to} to={to} aria-current={at.test(pathname) ? "page" : undefined}><Icon name={icon} size={24} />{label}</Link>)}
-    </nav>
-  );
-}
-
-const spots = new Map<string, number>();
-/** 새 화면은 맨 위부터, 뒤로 가면 보던 자리부터 보인다. 목록은 늦게 오므로 길어질 때까지 잠깐 기다린다 */
-function useSpot() {
-  const { key, pathname } = useLocation(), type = useNavigationType();
-  useLayoutEffect(() => {
-    const to = type === "POP" ? spots.get(key) ?? 0 : 0, end = performance.now() + 2000;
-    let id = 0, busy = false;
-    const f = () => { scrollTo(0, to); busy = Math.abs(scrollY - to) > 2 && performance.now() < end; if (busy) id = requestAnimationFrame(f); };
-    if (type !== "REPLACE") f();
-    const keep = () => { if (!busy) spots.set(key, scrollY); }, touch = () => { cancelAnimationFrame(id); busy = false; }; // 되돌리는 동안의 짧은 화면은 기억하지 않는다
-    addEventListener("scrollend", keep); addEventListener("touchstart", touch, { passive: true });
-    return () => { cancelAnimationFrame(id); removeEventListener("scrollend", keep); removeEventListener("touchstart", touch); };
-  }, [key, pathname]);
-}
-function PhoneShell() {
-  useSpot();
-  return <><Outlet /><TabBar /></>;
-}
-
-function Shell() {
-  if (usePhone()) return <PhoneShell />;
-  return (
-    <>
-      <header className="sticky top-[var(--band,0px)] z-20 border-b border-line bg-white">
-        <div className="mx-auto flex h-[52px] max-w-[1080px] items-center gap-1 px-2 sm:gap-3 sm:px-6">
-          <NavLink to="/" aria-label="누니 뮤직 홈" className="hidden flex-none p-1.5 sm:block"><img src="/favicon.svg" alt="" width="28" height="28" /></NavLink>
-          <nav className="flex min-w-0 flex-1 overflow-x-auto">
-            {menu.map(([to, label]) => (
-              <NavLink key={to} to={to} end={to === "/"} className="flex h-[52px] flex-none items-center px-2 text-[15px] font-semibold whitespace-nowrap sm:text-base text-muted hover:text-ink aria-[current=page]:text-blue-dark sm:px-3">{label}</NavLink>
-            ))}
-          </nav>
-          <NavLink to="/settings" aria-label="설정" title="설정" className="iconbtn flex-none text-muted aria-[current=page]:text-blue-dark"><Icon name="gear" /></NavLink>
-        </div>
-      </header>
-      <Outlet />
-    </>
   );
 }

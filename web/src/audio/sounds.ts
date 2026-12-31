@@ -31,6 +31,8 @@ function load(s: number) {
   }
   return p;
 }
+/** 파일로 섞을 때 쓰는 음원과 배속 */
+export const pianoBuffer = (midi: number) => { const s = sampleOf(midi), b = loaded.get(s); return b && { buffer: b, rate: 2 ** ((midi - s) / 12) * (tuning / 440) }; };
 /** 쓸 음만 미리 받는다. 받지 못하면 false. 이때는 전자음으로 대신 울린다 */
 export async function loadPiano(midis: Iterable<number>): Promise<boolean> {
   const need = new Set([...midis].map(sampleOf));
@@ -64,6 +66,25 @@ export function piano(midi: number, when: number, dur: number, vol = 1): Voice {
   n.stop(end + 0.13);
   n.onended = () => g.disconnect();
   return voice(when, g, [n]);
+}
+
+export type Timbre = "piano" | "bowed" | "wind" | "pluck" | "voice";
+export const timbreNames: Record<Timbre, string> = { piano: "피아노", bowed: "활로 켜는 소리", wind: "부는 소리", pluck: "뜯는 소리", voice: "사람 소리" };
+/** 악기 번호(GM)를 소리 결로 바꾼다. 실제 악기 녹음이 아니라 음높이와 이어짐을 견주어 들으려는 합성음이다 */
+export const timbreOf = (program: number | null): Timbre => (program === null || program < 24 ? "piano" : program < 40 ? "pluck" : program < 52 || program === 110 ? "bowed" : program < 56 ? "voice" : program < 80 ? "wind" : "piano");
+export function tone(kind: Exclude<Timbre, "piano">, midi: number, when: number, dur: number, vol = 1): Voice {
+  const c = context(), hz = tuning * 2 ** ((midi - 69) / 12), g = new GainNode(c, { gain: 0 }), f = new BiquadFilterNode(c, { type: "lowpass", Q: 0.5, frequency: { bowed: Math.min(5200, 900 + hz * 4), wind: 900 + hz * 2.2, pluck: 700 + hz * 5, voice: 700 + hz * 2 }[kind] });
+  const nodes: AudioScheduledSourceNode[] = [new OscillatorNode(c, { type: kind === "bowed" ? "sawtooth" : "triangle", frequency: hz })], end = when + Math.max(0.1, dur), peak = vol * { bowed: 0.3, wind: 0.6, pluck: 0.7, voice: 0.55 }[kind];
+  if (kind !== "bowed") nodes.push(new OscillatorNode(c, { type: "sine", frequency: hz * 2, detune: 2 }));
+  if (kind !== "pluck" && dur > 0.35) { const v = new OscillatorNode(c, { frequency: 5.3 }), d = new GainNode(c, { gain: 0 }); d.gain.setValueAtTime(0, when + 0.2); d.gain.linearRampToValueAtTime(hz * 0.006, when + 0.5); v.connect(d); for (const n of nodes) d.connect((n as OscillatorNode).frequency); nodes.push(v); }
+  nodes.forEach((n, i) => { if (i < (kind === "bowed" ? 1 : 2)) { const a = new GainNode(c, { gain: i ? 0.22 : 1 }); n.connect(a).connect(f); } });
+  g.gain.setValueAtTime(0, when);
+  if (kind === "pluck") { g.gain.linearRampToValueAtTime(peak, when + 0.004); g.gain.exponentialRampToValueAtTime(0.001, when + Math.min(2.4, Math.max(0.3, dur * 1.2))); }
+  else { g.gain.linearRampToValueAtTime(peak, when + (kind === "bowed" ? 0.045 : 0.03)); g.gain.setValueAtTime(peak * 0.92, Math.max(when + 0.05, end - 0.03)); g.gain.linearRampToValueAtTime(0, end + 0.06); }
+  f.connect(g).connect(out("piano"));
+  for (const n of nodes) { n.start(when); n.stop(end + 0.1); }
+  nodes[0].onended = () => g.disconnect();
+  return voice(when, g, nodes);
 }
 
 export type ClickKind = "click" | "wood" | "beep";

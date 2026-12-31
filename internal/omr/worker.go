@@ -28,6 +28,11 @@ type Worker struct {
 	Timeout time.Duration // 한 쪽에 쓰는 시간
 	Poll    time.Duration
 	Client  *http.Client
+
+	MScore        string // MuseScore 실행 파일. 비우면 변환 일은 받지 않는다
+	MScoreLib     string
+	EngineTimeout time.Duration
+	screen        screen
 }
 
 var errStopped = errors.New("stopped")
@@ -66,9 +71,31 @@ func (w *Worker) Run(ctx context.Context) error {
 	if _, err := exec.LookPath(w.Bin); err != nil {
 		return fmt.Errorf("인식 프로그램을 찾을 수 없습니다: %w", err)
 	}
-	slog.Info("omr worker started", "server", w.Server, "name", w.Name)
+	defer w.screen.down()
+	engine, again := "", time.Now()
+	probe := func() {
+		if w.MScore == "" || engine != "" || time.Now().Before(again) {
+			return
+		}
+		again = time.Now().Add(time.Minute) // 못 찾으면 1분마다 다시 본다. 악보 인식은 그동안에도 한다
+		v, err := w.engineVersion(ctx)
+		if err != nil && ctx.Err() == nil {
+			slog.Error("score engine unavailable", "error", err)
+		}
+		engine = v
+	}
+	probe()
+	slog.Info("omr worker started", "server", w.Server, "name", w.Name, "engine", engine)
 	failing := false
 	for ctx.Err() == nil {
+		probe()
+		if engine != "" {
+			var j engineJob
+			if code, err := w.call(ctx, "POST", "/engine/claim", jsonBody(map[string]string{"engine": engine}), &j); err == nil && code == 200 {
+				w.engine(ctx, &j)
+				continue
+			}
+		}
 		var c struct {
 			JobID string `json:"job_id"`
 			Pages []int  `json:"pages"`
@@ -170,11 +197,8 @@ func (w *Worker) page(ctx context.Context, id string, page int) (xml []byte, out
 	tctx, cancel := context.WithTimeout(ctx, w.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(tctx, w.Bin, "-batch", "-transcribe", "-export", "-output", filepath.Join(dir, "out"), img)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_CONFIG_HOME="+dir, "XDG_DATA_HOME="+dir, "XDG_CACHE_HOME="+dir)
 	// 실행기가 띄운 자바까지 한 묶음으로 끝낸다
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	boxed(cmd, dir, "_JAVA_OPTIONS="+os.Getenv("_JAVA_OPTIONS")+" -Djava.io.tmpdir="+dir)
 	cmd.WaitDelay = 5 * time.Second
 	var buf limited
 	cmd.Stdout, cmd.Stderr = &buf, &buf

@@ -42,7 +42,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
 
   await step("첫 방문 홈과 메뉴", async () => {
     await go("/");
-    assert.deepEqual(await p.locator("header nav a").allInnerTexts(), ["홈", "기초연습", "악보실", "강의실", "연습일지"]);
+    assert.deepEqual((await p.getByRole("navigation", { name: "메뉴" }).getByRole("link").allInnerTexts()).map((t) => t.trim()), ["이어하기", "악보실", "편곡", "녹음", "연습일지", "조율·메트로놈", "강의실과 교재", "기초연습", "장단", "운지 사전", "휴대폰 연결", "설정"]);
     await sleep(300);
     await shot(p, "20-home-first");
   });
@@ -68,7 +68,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     const d = await get(`/pieces/${piece}`);
     score = d.scores[0];
     assert(score.version_id, "바로 연주할 수 있어야 함");
-    await p.getByText("연주 가능").first().waitFor();
+    await p.locator("g.note").first().waitFor();
     await shot(p, "24-piece");
   });
 
@@ -313,7 +313,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
 
   await step("정간보: 옮기기, 고치기, 되돌리기, 자동 저장, 연습", async () => {
     await plan({ countIn: 2 });
-    await go(`/pieces/${piece}`);
+    await go(`/arrange?piece=${piece}`);
     await btn("오선보에서 옮기기").click();
     await p.waitForURL(/\/jeonggan\//);
     const id = p.url().split("/").pop();

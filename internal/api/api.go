@@ -17,6 +17,7 @@ import (
 	"github.com/knhanul/haegum/internal/auth"
 	"github.com/knhanul/haegum/internal/config"
 	"github.com/knhanul/haegum/internal/files"
+	"github.com/knhanul/haegum/internal/link"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/store"
 )
@@ -31,10 +32,17 @@ type Server struct {
 	files   *files.Store
 	bg      context.Context // 요청이 끝나도 이어지는 스캔용
 	workerState
+	scores *media.Storage
+	importState
+	links *link.Hub
 }
 
 func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st *media.Storage, fst *files.Store, web fs.FS) http.Handler {
-	s := &Server{cfg: cfg, db: db, auth: a, storage: st, stream: media.NewStreamer(st), files: fst, web: web, bg: bg}
+	s := &Server{cfg: cfg, db: db, auth: a, storage: st, stream: media.NewStreamer(st), files: fst, web: web, bg: bg, scores: media.NewScores(cfg, st), importState: importState{wake: make(chan struct{}, 1)}, links: link.New()}
+	if err := db.RecoverImports(bg); err != nil {
+		slog.Error("import recovery failed", "error", err)
+	}
+	go s.runImports()
 	go func() {
 		for {
 			s.sweep()
@@ -62,6 +70,7 @@ func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st 
 	// 홈 화면에 추가할 때 휴대전화가 로그인 정보 없이 받아 간다
 	public.HandleFunc("GET /app.webmanifest", s.static)
 	public.HandleFunc("GET /icons/", s.icon)
+	public.HandleFunc("GET /sw.js", s.static) // 저장한 악보를 끊긴 곳에서 여는 일꾼. 내용은 비밀이 아니다
 
 	s.workerRoutes(public)
 
@@ -119,7 +128,7 @@ func securityHeaders(h http.Header, secure bool) {
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("X-Robots-Tag", "noindex, nofollow")
-	h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
+	h.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
 	// wasm-unsafe-eval: 스캔 교재의 JPEG2000·JBIG2 그림을 PDF.js 가 WebAssembly 로 푼다
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	if secure {

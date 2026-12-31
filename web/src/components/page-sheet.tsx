@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { micText, useMic } from "../audio/mic";
 import { saveTake, TakeRecorder } from "../audio/recorder";
 import { uuid } from "../lib/api";
@@ -35,15 +35,15 @@ export function ImagePage({ file, zoom, overlay, onPoint }: { file: ScoreFile; z
     img.src = `/api/v1/files/${file.file_id}/content`;
     return () => { live = false; img.src = ""; };
   }, [file]);
-  return <div className="h-full overflow-auto bg-[#dfe3ea]">{busy && <div className="p-4"><Loading what="악보를 여는 중입니다" /></div>}{error && <div className="p-4"><Failed message={error} /></div>}<div className="relative mx-auto" style={{ width: `${zoom * 100}%` }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onPoint?.((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}><div ref={holder} />{!busy && !error && overlay}</div></div>;
+  return <div className="h-full overflow-auto bg-desk">{busy && <div className="p-4"><Loading what="악보를 여는 중입니다" /></div>}{error && <div className="p-4"><Failed message={error} /></div>}<div className="relative mx-auto" style={{ width: `${zoom * 100}%` }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onPoint?.((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}><div ref={holder} />{!busy && !error && overlay}</div></div>;
 }
 
 type Tab = "play" | "pitch" | "finger" | "lesson" | "memo";
 /** 아직 연주용으로 바꾸지 않은 악보. 시간 정보가 없으므로 소리와 악보를 맞추지 않는다 */
 export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
-  const phone = usePhone(), pf = usePrefs(), nav = useNavigate();
-  const first = row.start_page ?? 1, fileList = row.files, isPdf = row.format === "pdf", images = row.format === "image";
-  const [page, setPage] = useState(images ? 1 : first), [zoom, setZoom] = useState(1);
+  const phone = usePhone(), pf = usePrefs(), nav = useNavigate(), [params] = useSearchParams(), at = Number(params.get("page"));
+  const first = row.start_page ?? 1, fileList = row.files, isPdf = row.format === "pdf" || row.format === "textbook", images = row.format === "image";
+  const [page, setPage] = useState(at > 0 ? at : images ? 1 : first), [zoom, setZoom] = useState(1);
   const [tab, setTab] = useState<Tab>("play"), [panel, setPanel] = useState(() => innerWidth >= 900);
   const [m, setM] = useState<Metronome>(() => ({ ...defaultMetronome, bpm: piece.state.last?.score_id === row.id ? piece.state.last.bpm ?? 72 : 72 }));
   const [drum, setDrum] = useState(""), live = useRef(m);
@@ -77,14 +77,14 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
   useEffect(() => () => { if (rec.current.active) void stopRec(); }, []);
   useKeys(pf.keys, { play, stop: st.stop, prev: () => go(-1), next: () => go(1), slower: () => setBpm(m.bpm - 2), faster: () => setBpm(m.bpm + 2), record: () => void record() });
   const here = `/practice/${row.id}`, pins = marks.marks.filter((a) => a.kind === "memo" && a.anchor.page === page);
-  const overlay = useMemo(() => <>{pins.filter((a) => a.anchor.x !== undefined).map((a) => <span key={a.id} className="absolute max-w-48 -translate-x-2 rounded bg-[#fff0d0] px-2 py-0.5 text-sm font-semibold text-[#7a4d00] shadow" style={{ left: `${a.anchor.x! * 100}%`, top: `${a.anchor.y! * 100}%` }}>{a.data.v}</span>)}{pin && <span className="absolute size-4 -translate-1/2 rounded-full border-2 border-white bg-loop shadow" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} />}</>, [pins, pin]);
+  const overlay = useMemo(() => <>{pins.filter((a) => a.anchor.x !== undefined).map((a) => <span key={a.id} className="absolute max-w-48 -translate-x-2 rounded bg-warn-soft px-2 py-0.5 text-sm font-semibold text-warn shadow" style={{ left: `${a.anchor.x! * 100}%`, top: `${a.anchor.y! * 100}%` }}>{a.data.v}</span>)}{pin && <span className="absolute size-4 -translate-1/2 rounded-full border-2 border-white bg-loop shadow" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} />}</>, [pins, pin]);
   const docId = row.document_id ?? (fileList[0] ? `file:${fileList[0].file_id}` : "");
   return (
     <div className="bench" data-panel={panel ? "open" : "closed"} data-playing={phone && st.state === "playing" ? "yes" : undefined}>
       <header className="bench-top">
         <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => nav(`/pieces/${piece.id}`)}>{phone ? <Icon name="back" /> : "←"}</button>
         <h1 className="min-w-0 flex-1 truncate text-base sm:text-lg">{piece.title} <span className="text-sm font-medium text-muted">{editionName(row.edition)}</span></h1>
-        {row.notation === "jeonggan" ? <Link className="btn btn-small" to={`/pieces/${piece.id}#jeonggan`}>정간보로 옮기기</Link> : row.format !== "midi" && <Link className="btn btn-small btn-primary" to={`/convert/${row.id}`}>연주용으로 변환</Link>}
+        {row.notation === "jeonggan" ? <Link className="btn btn-small" to={`/arrange?piece=${piece.id}#jeonggan`}>정간보로 옮기기</Link> : row.format !== "midi" && <Link className="btn btn-small btn-primary" to={`/convert/${row.id}`}>연주용으로 변환</Link>}
         {!phone && <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" /></button>}
       </header>
       {phone && <nav className="bench-chips strip" aria-label="연습 설정">
@@ -96,11 +96,11 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
         {isPdf && docId ? <PdfView documentId={docId} pageCount={row.document_id ? row.page_count : null} page={page} onPage={setPage} score={first} expanded={false} onExpand={() => setPanel(!panel)} overlay={overlay} onPoint={tab === "memo" && panel ? (x, y) => setPin({ x, y }) : undefined} />
           : images && fileList[page - 1] ? <div className="flex h-full flex-col"><div className="flex flex-none items-center justify-center gap-2 border-b border-line py-1"><button className="iconbtn" aria-label="이전 쪽" disabled={page <= 1} onClick={() => go(-1)}>‹</button><span className="tabular-nums">{page} / {fileList.length}</span><button className="iconbtn" aria-label="다음 쪽" disabled={page >= fileList.length} onClick={() => go(1)}>›</button><button className="iconbtn" aria-label="축소" onClick={() => setZoom(Math.max(0.4, zoom - 0.2))}>−</button><button className="iconbtn" aria-label="확대" onClick={() => setZoom(Math.min(4, zoom + 0.2))}>＋</button></div><div className="min-h-0 flex-1"><ImagePage key={fileList[page - 1].file_id} file={fileList[page - 1]} zoom={zoom} /></div></div>
             : <div className="p-4"><Failed message="열 수 있는 원본이 없습니다." /></div>}
-        {(st.notice || msg) && <p className="absolute inset-x-3 bottom-3 z-10 mx-auto w-fit rounded-xl bg-[#fff0d0] px-4 py-2 text-sm font-semibold text-[#7a4d00]" role="status">{st.notice || msg}</p>}
+        {(st.notice || msg) && <p className="absolute inset-x-3 bottom-3 z-10 mx-auto w-fit rounded-xl bg-warn-soft px-4 py-2 text-sm font-semibold text-warn" role="status">{st.notice || msg}</p>}
       </section>
       {panel && (
         <BenchPanel onClose={() => setPanel(false)}>
-          <div className="flex flex-none gap-0.5 border-b border-line p-1" role="tablist">{([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="h-10 flex-1 rounded-lg text-sm font-semibold text-muted aria-selected:bg-ink aria-selected:text-white" onClick={() => setTab(k)}>{n}</button>)}</div>
+          <div className="flex flex-none border-b border-line px-1" role="tablist">{(([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).filter(([k]) => k !== "finger" || !row.instrument || row.instrument === "haegum")).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{n}</button>)}</div>
           <div className="bench-panel-body grid content-start gap-4" role="tabpanel">
             {tab === "play" && <>
               <p className="rounded-xl bg-tint px-3 py-2 text-sm">이 악보는 아직 음과 박의 정보가 없습니다. 메트로놈이나 장단에 맞춰 직접 보고 켭니다.</p>

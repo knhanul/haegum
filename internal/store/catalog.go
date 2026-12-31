@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"path"
 	"strings"
+	"unicode"
 
 	"github.com/knhanul/haegum/data"
 	"github.com/knhanul/haegum/internal/library"
@@ -139,7 +141,49 @@ func (d *DB) syncPieces(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
+	if err := s.attach(); err != nil {
+		return err
+	}
 	return s.clean()
+}
+
+// attach 는 교재 쪽표에 없는 낱장 PDF 를 같은 이름의 곡에 잇는다. 이름이 정확히 같고 그 곡에 교재 악보가 하나도 없을 때만 잇는다.
+func (s *syncer) attach() error {
+	type doc struct {
+		id, name string
+		pages    *int
+	}
+	docs, err := queryAll(s.ctx, s.tx, func(r *sql.Rows) (v doc, err error) { return v, r.Scan(&v.id, &v.name, &v.pages) }, `SELECT id, relative_path, page_count FROM media_files WHERE kind = 'document' AND status <> 'missing' ORDER BY relative_path`)
+	if err != nil {
+		return err
+	}
+	bare, err := queryAll(s.ctx, s.tx, func(r *sql.Rows) (v [2]string, err error) { return v, r.Scan(&v[0], &v[1]) }, `SELECT p.id, p.title FROM pieces p WHERE p.owner_id IS NULL AND p.trashed_at IS NULL AND NOT EXISTS (SELECT 1 FROM scores x WHERE x.piece_id = p.id AND x.owner_id IS NULL AND coalesce(x.source_key, '') NOT LIKE 'sheet/%')`)
+	if err != nil {
+		return err
+	}
+	for _, p := range bare {
+		want := plainName(p[1])
+		for _, d := range docs {
+			if want == "" || plainName(strings.TrimSuffix(path.Base(d.name), path.Ext(d.name))) != want {
+				continue
+			}
+			if _, err := s.upsert("scores", "sheet/"+d.id, map[string]any{"title": "원본", "start_page": 1, "end_page": d.pages, "notation": "staff", "sort_order": 0, "edition": "original"},
+				merge(s.stamps(), map[string]any{"piece_id": p[0], "format": "textbook", "document_id": d.id})); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// plainName 은 띄어쓰기와 문장 부호를 뺀 이름이다.
+func plainName(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, library.NFC(s))
 }
 
 type syncer struct {

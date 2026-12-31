@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { toolPath } from "../lib/menu";
 import { prefs, setPrefs } from "../lib/prefs";
 
 export type StepKind = "tune" | "bow" | "scale" | "ear" | "jangdan" | "metronome" | "section" | "whole" | "lesson" | "recordings";
@@ -20,7 +21,7 @@ export function stepLink(k: StepKind, l: Links): string {
   if (k === "whole") return l.piece ? l.piece.replace(/([?&])(from|to)=\d+&?/g, "$1").replace(/[?&]+$/, "") : "/scores";
   if (k === "lesson") return l.lesson ?? "/lessons";
   if (k === "recordings") return "/journal?tab=recordings";
-  return `/basics?tab=${k}`;
+  return toolPath(k);
 }
 
 /** 켜 둔 루틴. 새로 고쳐도 이어지게 남은 시간을 이 기기에 둔다 */

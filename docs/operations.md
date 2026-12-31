@@ -55,11 +55,24 @@ haegum-omr 컨테이너(악보 인식) ─ 밖으로 나갈 수 없는 전용 �
 `deploy.sh` 가 함께 하는 일은 다음과 같습니다.
 
 - `.env` 에 `OMR_WORKER_TOKEN` 이 없으면 무작위로 만들어 적습니다. 화면에는 찍지 않습니다.
-- 인식 작업기 이미지는 `deploy/omr`, `cmd/omr-worker`, `internal/omr` 이 바뀔 때만 새로 만듭니다. 이미지를 만들 때 시험 악보 한 쪽을 실제로 읽어 보고, 실패하면 앱만 배포합니다.
+- 인식 작업기 이미지는 `deploy/omr`, `cmd/omr-worker`, `internal/omr` 이 바뀔 때만 새로 만듭니다. 이미지를 만들 때 시험 악보를 실제로 읽고 변환해 보고, 실패하면 앱만 배포합니다.
 - 앱이 정상이 된 뒤 작업기를 켜고, 개인 파일을 DB 와 대조합니다.
 - `OMR=off deploy.sh <커밋>` 은 작업기를 건드리지 않습니다.
 
-## 악보 인식 작업기
+## 내 악보 폴더(NAS)
+
+없어도 됩니다. 연결하지 않으면 화면에서 파일이나 폴더를 올려 등록합니다.
+
+1. 악보가 든 NAS 폴더를 `/srv/haegum/nas/scores` 에 **읽기 전용**으로 마운트합니다. 방법은 강의 폴더와 같습니다.
+2. `.env` 에 `SCORES_ROOT=/nas/scores` 와 `SCORES_EXPECT_SOURCE=<findmnt 의 SOURCE>` 를 함께 적습니다. 하나만 적으면 시작하지 않습니다.
+3. `docker compose run --rm --no-deps haegum check-config` 로 확인하고 다시 배포합니다.
+
+앱은 이 폴더에 쓰지 않습니다. 폴더가 끊겨도 악보를 지우지 않고, 파일이 보이지 않으면 "파일을 찾을 수 없음"으로 표시한 뒤 다시 잇게 합니다. 변환 결과는 `data` 에 둡니다.
+
+## 악보 인식과 변환 작업기
+
+- MuseScore 변환도 이 컨테이너가 맡습니다. 87마디 한 곡에 메모리 약 190MB, 1초 안팎이 걸립니다. 변환과 인식을 통틀어 한 번에 하나만 합니다.
+- 변환기는 그 일의 임시 폴더 밖을 쓰거나 읽을 수 없고 네트워크를 열 수 없습니다. 3분이 넘으면 멈추고 이유를 남깁니다.
 
 - 앱에 5초마다 할 일을 묻고, 있을 때만 Audiveris 를 한 번에 하나 실행합니다. 쉬는 동안의 메모리는 수십 MB 입니다.
 - 300dpi A4 한 쪽에 메모리 약 500MB, CPU 1개로 10~20초가 걸립니다. 제한은 1,200MB, CPU 1개이고, CPU 가 바쁘면 다른 컨테이너가 먼저 씁니다. 서버 메모리가 모자라면 이 컨테이너가 먼저 멈춥니다(`oom_score_adj`).
@@ -164,6 +177,7 @@ docker compose up -d
 | 연결된 폴더가 설정한 NAS 폴더와 다릅니다 | `findmnt` 의 SOURCE 와 `MEDIA_EXPECT_SOURCE` |
 | 읽기 전용으로 연결되지 않아 | fstab 의 `ro` |
 | 변환기가 지금 쉬고 있습니다 | `docker ps` 의 `haegum-omr`, `docker logs haegum-omr` |
+| 악보 폴더에 연결할 수 없습니다 | `findmnt /srv/haegum/nas/scores`, `SCORES_ROOT`, `SCORES_EXPECT_SOURCE` |
 | 개인 자료 저장 위치가 끊겼습니다 | `FILES_DIR` 의 마운트와 `FILES_EXPECT_SOURCE` |
 | NAS 가 응답하지 않습니다 | NAS 전원과 VPN. 돌아오면 앱을 다시 시작하지 않아도 이어집니다 |
 

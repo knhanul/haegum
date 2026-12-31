@@ -509,6 +509,9 @@ func (s *Server) receive(w http.ResponseWriter, r *http.Request, uid, kind, name
 		return nil, &store.InputError{Msg: "빈 파일은 올릴 수 없습니다"}
 	}
 	mime := sniff(kind, head[:n])
+	if r.URL.Query().Get("video") == "1" && (mime == "audio/webm" || mime == "audio/mp4") {
+		mime = "video" + mime[len("audio"):] // 담는 그릇이 같아 앞머리만으로는 영상인지 알 수 없다
+	}
 	if mime == "" {
 		if n > 12 && string(head[4:8]) == "ftyp" {
 			return nil, &store.InputError{Msg: "HEIC 사진은 열 수 없습니다. JPG 로 바꾸어 올려 주세요"}
@@ -551,7 +554,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, uid string) er
 	hd := w.Header()
 	hd.Set("Content-Type", f.Mime)
 	disp := "inline"
-	if r.URL.Query().Get("download") == "1" || !strings.HasPrefix(f.Mime, "image/") && !strings.HasPrefix(f.Mime, "audio/") && f.Mime != "application/pdf" {
+	if r.URL.Query().Get("download") == "1" || !strings.HasPrefix(f.Mime, "image/") && !strings.HasPrefix(f.Mime, "audio/") && !strings.HasPrefix(f.Mime, "video/") && f.Mime != "application/pdf" {
 		disp = "attachment"
 	}
 	hd.Set("Content-Disposition", disp+"; filename*=UTF-8''"+url.PathEscape(f.Name))
@@ -623,6 +626,7 @@ func (s *Server) workerRoutes(m *http.ServeMux) {
 			}
 		})
 	}
+	s.engineRoutes(on)
 	page := func(r *http.Request) int { n, _ := strconv.Atoi(r.PathValue("page")); return n }
 	on("POST /claim", func(w http.ResponseWriter, r *http.Request, worker string) error {
 		c, err := s.db.ClaimJob(r.Context(), worker)

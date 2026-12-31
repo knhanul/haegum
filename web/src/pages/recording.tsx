@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { leaveStage, now, out, takeStage, wake } from "../audio/engine";
+import { TakeEditor } from "../components/take-edit";
 import { Chips, Failed, Icon, Loading, Page, Stepper } from "../components/ui";
-import { api, useGet } from "../lib/api";
+import { api, getBlob, useGet } from "../lib/api";
 import { clock, when } from "../lib/format";
 import { usePrefs } from "../lib/prefs";
 import type { Lesson, Link as LessonLink, PieceDetail, Recording } from "../lib/types";
@@ -14,9 +15,8 @@ import { useLog } from "../practice/log";
 
 /** 받은 녹음을 풀어 둔다. 원본은 서버에 그대로 있다 */
 async function decode(r: Recording): Promise<AudioBuffer> {
-  const res = await fetch(`/api/v1/files/${r.file_id}/content`);
-  if (!res.ok) throw new Error("녹음을 불러오지 못했습니다. 개인 파일 저장소 연결을 확인해 주세요.");
-  const bytes = await res.arrayBuffer(), c = new OfflineAudioContext(1, 1, 44100);
+  const blob = await getBlob(`/files/${r.file_id}/content`).catch(() => { throw new Error("녹음을 불러오지 못했습니다. 개인 파일 저장소 연결을 확인해 주세요."); });
+  const bytes = await blob.arrayBuffer(), c = new OfflineAudioContext(1, 1, 44100);
   return c.decodeAudioData(bytes).catch(() => { throw new Error("이 브라우저에서 열 수 없는 녹음 형식입니다. 파일로 받아 들어 주세요."); });
 }
 /** 고른 구간의 음정만 따로 도는 작업자에서 잰다 */
@@ -97,15 +97,17 @@ function Compare({ rec, set }: { rec: Recording; set: (r: Recording) => void }) 
   const patch = async (p: Partial<Recording>) => { try { set(await api<Recording>("PATCH", `/recordings/${rec.id}`, p)); } catch (e) { setErr((e as Error).message); } };
   const dur = buf?.duration ?? rec.duration_ms / 1000, ready = against === "take" ? !!other : against === "lesson" && !!lesson, bName = against === "lesson" ? "강사" : "다른 녹음";
   return (
-    <Page title={rec.title || rec.piece_title || "녹음"} actions={<span className="flex gap-2">{rec.score_id && <Link className="btn" to={`/practice/${rec.score_id}${rec.range.from !== undefined ? `?from=${rec.range.from}&to=${rec.range.to}` : ""}`}>이 구간 연습</Link>}<a className="btn" href={`/api/v1/files/${rec.file_id}/content`} download={`${rec.title || "녹음"}.${rec.mime.includes("mp4") ? "m4a" : rec.mime.includes("ogg") ? "ogg" : "webm"}`}>파일로 받기</a></span>}>
+    <Page title={rec.title || rec.piece_title || "녹음"} actions={<span className="flex gap-2">{rec.score_id && <Link className="btn" to={`/practice/${rec.score_id}${rec.range.from !== undefined ? `?from=${rec.range.from}&to=${rec.range.to}` : ""}`}>이 구간 연습</Link>}<a className="btn" href={`/api/v1/files/${rec.file_id}/content`} download={`${rec.title || "녹음"}.${rec.mime === "video/mp4" ? "mp4" : rec.mime.includes("mp4") ? "m4a" : rec.mime.includes("ogg") ? "ogg" : "webm"}`}>파일로 받기</a></span>}>
       <p className="text-muted">{[when(rec.created_at), clock(rec.duration_ms), rec.range.label, rec.bpm && `${Math.round(rec.bpm)}BPM`].filter(Boolean).join(" · ")}</p>
       {err && <div className="mt-3"><Failed message={err} /></div>}
+      {rec.mime.startsWith("video/") && <video className="mt-4 max-h-[56dvh] w-full rounded-lg bg-black" controls playsInline src={`/api/v1/files/${rec.file_id}/content`} aria-label="녹화한 영상" />}
+      {buf && <div className="mt-4"><TakeEditor rec={rec} buf={buf} set={set} /></div>}
       <section className="card mt-4 grid gap-4">
         <Chips label="견줄 소리" options={[["none", "내 녹음만"], ["take", "다른 녹음과 비교"], ["lesson", "강사 영상과 비교"]]} value={against} onChange={(v) => { stop(); setAgainst(v); setFb([]); setMatched(false); setRatio(1); }} />
         {against === "take" && <label className="grid gap-1 text-sm">다른 녹음<select className="field text-base" value={otherId} onChange={(e) => { stop(); setOtherId(e.target.value); setStartB(0); }}><option value="">고르세요</option>{others.data?.filter((x) => x.id !== rec.id).map((x) => <option key={x.id} value={x.id}>{when(x.created_at)} {x.range.label ?? ""} {x.bpm ? `${Math.round(x.bpm)}BPM` : ""} {x.title}</option>)}</select></label>}
         {against === "take" && take && <p className="text-sm text-muted" role="status">{matched ? "악보의 같은 자리에 맞췄습니다." : "두 녹음에 같은 악보 자리가 없어 아래에서 직접 맞춰야 합니다."}</p>}
         {against === "lesson" && <PickLesson links={piece.data?.links ?? []} onPick={(l, a, z) => { stop(); setFb([]); setLesson(l); setStartB(a); if (z > a) setLen(Math.min(60, z - a)); setRatio(1); }} />}
-        {against === "lesson" && lesson && <><video ref={video} key={lesson.video} src={`/api/v1/videos/${lesson.video}/stream#t=${startB}`} preload="metadata" playsInline className="aspect-video w-full max-w-md rounded-xl bg-ink" aria-label={lesson.title} /><p className="text-sm text-muted">강사 음정은 이 구간을 한 번 들으면 아래에 나타납니다. 영상은 복사하거나 저장하지 않습니다.</p></>}
+        {against === "lesson" && lesson && <><video ref={video} key={lesson.video} src={`/api/v1/videos/${lesson.video}/stream#t=${startB}`} preload="metadata" playsInline className="aspect-video w-full max-w-md rounded-xl bg-solid" aria-label={lesson.title} /><p className="text-sm text-muted">강사 음정은 이 구간을 한 번 들으면 아래에 나타납니다. 영상은 복사하거나 저장하지 않습니다.</p></>}
         <Curves a={fa} b={fb} len={len} ratio={ratio} pos={playing ? pos : null} zoom={zoomY} a4={pf.a4} bName={bName} onSeek={(t) => void play(playing ?? "a", t)} />
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-primary min-h-[52px]" disabled={!buf} onClick={() => (playing === "a" ? stop() : void play("a"))}><Icon name={playing === "a" ? "stop" : "play"} />내 녹음</button>
@@ -138,7 +140,7 @@ function PickLesson({ links, onPick }: { links: LessonLink[]; onPick: (l: { id: 
   const timed = links.filter((k) => k.start_ms !== null);
   return (
     <div className="grid gap-2 rounded-xl bg-tint p-3">
-      {timed.length > 0 && <div className="flex flex-wrap gap-1.5">{timed.map((k) => <button key={k.id} className="chip chip-small bg-white" onClick={() => { setId(k.lesson_id); setA(clock(k.start_ms!)); setZ(k.end_ms ? clock(k.end_ms) : ""); use(lessons.data?.find((x) => x.id === k.lesson_id), k.start_ms! / 1000, (k.end_ms ?? 0) / 1000); }}>{k.label || k.lesson_title} {clock(k.start_ms!)}</button>)}</div>}
+      {timed.length > 0 && <div className="flex flex-wrap gap-1.5">{timed.map((k) => <button key={k.id} className="chip chip-small bg-panel" onClick={() => { setId(k.lesson_id); setA(clock(k.start_ms!)); setZ(k.end_ms ? clock(k.end_ms) : ""); use(lessons.data?.find((x) => x.id === k.lesson_id), k.start_ms! / 1000, (k.end_ms ?? 0) / 1000); }}>{k.label || k.lesson_title} {clock(k.start_ms!)}</button>)}</div>}
       <div className="grid gap-2 sm:grid-cols-[1fr_6rem_6rem_auto]"><select className="field" aria-label="강의" value={id} onChange={(e) => setId(e.target.value)}><option value="">강의 고르기</option>{lessons.data?.map((x) => <option key={x.id} value={x.id}>{x.course_title} {x.lesson_no ? `${x.lesson_no}강 ` : ""}{x.title}</option>)}</select><input className="field" aria-label="강사 시작 시각" placeholder="12:34" value={a} onChange={(e) => setA(e.target.value)} /><input className="field" aria-label="강사 끝 시각" placeholder="12:50" value={z} onChange={(e) => setZ(e.target.value)} /><button className="btn" onClick={() => use(l, sec(a), sec(z))}>이 구간</button></div>
       {err && <p className="text-sm text-loop" role="alert">{err}</p>}
     </div>
@@ -152,12 +154,12 @@ function Curves({ a, b, len, ratio, pos, zoom, a4, bName, onSeek }: { a: Frame[]
   const step = span > 14 ? 12 : span > 7 ? 5 : 1, lines = Array.from({ length: 80 }, (_, i) => Math.round(mid) - 40 + i).filter((m) => m % step === 0 && y(m) > 6 && y(m) < H - 6);
   return (
     <figure>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-56 w-full cursor-pointer rounded-xl border border-line bg-white sm:h-72" role="img" aria-label="음정 곡선" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onSeek(((e.clientX - r.left) / r.width) * len); }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-56 w-full cursor-pointer rounded-xl border border-line bg-panel sm:h-72" role="img" aria-label="음정 곡선" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onSeek(((e.clientX - r.left) / r.width) * len); }}>
         {lines.map((m) => <line key={m} x1={0} x2={W} y1={y(m)} y2={y(m)} stroke="#e3e8f0" vectorEffect="non-scaling-stroke" />)}
         <path d={path(b, ratio)} fill="none" stroke="#d9480f" strokeWidth="2.5" vectorEffect="non-scaling-stroke" data-testid="curve-b" /><path d={path(a, 1)} fill="none" stroke="#026ef8" strokeWidth="2.5" vectorEffect="non-scaling-stroke" data-testid="curve-a" />
         {pos !== null && <line x1={x(pos)} x2={x(pos)} y1={0} y2={H} stroke="#0d1b3d" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-4 text-sm text-muted"><span className="flex items-center gap-1.5"><i className="h-1 w-5 bg-blue" />내 녹음</span>{b.length > 0 && <span className="flex items-center gap-1.5"><i className="h-1 w-5 bg-[#d9480f]" />{bName}</span>}<span>{lines.length > 0 && `가로줄: ${noteName(lines[0])}부터 ${noteName(lines.at(-1)!)}까지${step > 1 ? "" : " 반음 간격"}`}</span></figcaption>
+      <figcaption className="mt-1 flex flex-wrap gap-4 text-sm text-muted"><span className="flex items-center gap-1.5"><i className="h-1 w-5 bg-blue" />내 녹음</span>{b.length > 0 && <span className="flex items-center gap-1.5"><i className="h-1 w-5 bg-loop" />{bName}</span>}<span>{lines.length > 0 && `가로줄: ${noteName(lines[0])}부터 ${noteName(lines.at(-1)!)}까지${step > 1 ? "" : " 반음 간격"}`}</span></figcaption>
     </figure>
   );
 }

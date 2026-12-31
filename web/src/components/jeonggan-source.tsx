@@ -15,7 +15,7 @@ interface Props { pieceId: string; scoreId: string | null; per: number; at: numb
 
 /** 정간보의 원본. PDF 나 사진이면 칸 자리를 표시해 같은 칸을 오가고, 연주용 오선보면 같은 때의 마디를 보여 준다 */
 export function JeongganSource({ pieceId, scoreId, per, at, playing, grids, onGrids, onCell, onClose }: Props) {
-  const piece = useGet<PieceDetail>(`/pieces/${pieceId}`), list = useMemo(() => (piece.data?.scores ?? []).filter((s) => s.version_id || s.format === "pdf" || s.format === "image"), [piece.data]);
+  const piece = useGet<PieceDetail>(`/pieces/${pieceId}`), list = useMemo(() => (piece.data?.scores ?? []).filter((s) => s.version_id || s.format === "pdf" || s.format === "textbook" || s.format === "image"), [piece.data]);
   const [id, setId] = useState<string | null>(null);
   const row = list.find((s) => s.id === (id ?? grids[0]?.score ?? scoreId)) ?? list.find((s) => s.notation === "jeonggan") ?? list[0];
   useEffect(() => closePdf, []);
@@ -74,7 +74,7 @@ function Pages({ row, per, at, grids, onGrids, onCell }: { row: ScoreRow; per: n
         {image ? <ImagePage key={page} file={row.files[page - 1]} zoom={1} overlay={overlay} onPoint={drawing ? point : undefined} />
           : <PdfView documentId={row.document_id ?? `file:${row.files[0]?.file_id}`} pageCount={row.document_id ? row.page_count : null} page={page} onPage={(n) => { setPage(n); setFrom(null); }} score={first} expanded={false} onExpand={() => {}} overlay={overlay} onPoint={drawing ? point : undefined} />}
       </div>
-      <div className="max-h-[45%] flex-none overflow-auto border-t border-line bg-white p-2">
+      <div className="max-h-[45%] flex-none overflow-auto border-t border-line bg-panel p-2">
         <div className="flex flex-wrap items-center gap-2">
           {image && pages > 1 && <span className="flex items-center gap-1"><button className="btn btn-small" disabled={page <= 1} onClick={() => setPage(page - 1)}>앞</button><span className="text-sm">{page} / {last}</span><button className="btn btn-small" disabled={page >= last} onClick={() => setPage(page + 1)}>다음</button></span>}
           <button className="btn btn-small" aria-pressed={drawing} onClick={() => { setDrawing(!drawing); setFrom(null); }}>{drawing ? "그만두기" : "칸 자리 표시하기"}</button>

@@ -33,7 +33,7 @@ export function JeongganView({ doc, zoom, hangul, range, hide, follow, selected,
     return <>{hangul ? yulName(t.i!, t.o!) : <>{h.mark && <span className="oct">{h.mark}</span>}{h.han}</>}{t.orn && <sup className="ml-0.5 font-sans text-[0.6em] text-loop">{t.orn}</sup>}</>;
   };
   return (
-    <div ref={box} className="h-full overflow-auto bg-white" data-testid="jeonggan" tabIndex={0} aria-label="정간보">
+    <div ref={box} className="h-full overflow-auto bg-panel" data-testid="jeonggan" tabIndex={0} aria-label="정간보">
       <div className="jg" style={{ "--jg": `${76 * zoom}px`, "--jgh": `${62 * zoom}px`, fontSize: `${(hangul ? 17 : 21) * zoom}px` } as React.CSSProperties}>
         {doc.columns.map((c, ci) => (
           <div key={ci} className="flex flex-col items-center gap-1">

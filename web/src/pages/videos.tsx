@@ -122,10 +122,10 @@ function Editor({ lesson, links, reload, first }: { lesson: Lesson; links: Score
       {clips.length > 0 && <ul className="mb-5 border-t border-line">{clips.map((c) => <ClipRow key={c.id} clip={c} onEdit={() => { setD(draftOf(c)); setMsg(""); setErr(""); clip.seek(c.start_ms!); }} onDrop={() => setDrop(c.id)} />)}</ul>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section className="min-w-0" aria-label="영상에서 연주 찾기">
-          <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-[#0b0f1a]">
+          <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-black">
             <video {...clip.props} className="size-full object-contain" aria-label={lesson.title} onClick={() => { until.current = null; clip.toggle(); }} />
             {clip.waiting && !clip.error && <p className="absolute rounded-full bg-black/70 px-4 py-1.5 text-white" role="status">영상을 받는 중입니다</p>}
-            {clip.error && <div className="absolute inset-0 grid place-content-center gap-3 bg-ink/90 p-4 text-center text-white" role="alert"><p>{clip.error}</p><button className="btn mx-auto text-ink" onClick={clip.retry}>다시 시도</button></div>}
+            {clip.error && <div className="absolute inset-0 grid place-content-center gap-3 bg-solid/90 p-4 text-center text-white" role="alert"><p>{clip.error}</p><button className="btn mx-auto text-ink" onClick={clip.retry}>다시 시도</button></div>}
           </div>
           <div className="mt-2 flex items-center gap-3"><span className="w-20 text-sm font-semibold tabular-nums" data-testid="editor-time">{fine(t)}</span>
             <div className="seek min-w-0 flex-1"><div className="rail"><div className="fill" style={{ width: pct(t) }} />{d.start !== null && d.end !== null && d.end > d.start && <div className="loop" style={{ left: pct(d.start), width: `${((d.end - d.start) / len) * 100}%` }} />}</div>{d.start !== null && <div className="mark" style={{ left: pct(d.start) }} />}{d.end !== null && <div className="mark" style={{ left: pct(d.end) }} />}<div className="thumb" style={{ left: pct(t) }} />
@@ -140,7 +140,7 @@ function Editor({ lesson, links, reload, first }: { lesson: Lesson; links: Score
           {side("start", "시작")}{side("end", "끝")}
           <p className="text-sm text-muted">{d.start !== null && d.end !== null && d.end > d.start ? `길이 ${fine(d.end - d.start)}. ` : ""}첫 음이 나기 직전을 시작으로 잡으면 박자를 맞추기 쉽습니다.</p>
           <label className="grid gap-1 text-sm">함께 볼 악보<select className="field text-base" value={d.score} onChange={(e) => { const s = own?.find((x) => x.id === e.target.value); put({ score: e.target.value, piece: s?.piece_id ?? "", from: 0, to: 0 }); }}><option value="">고르세요</option>{own?.map((s) => <option key={s.id} value={s.id}>{s.piece_title}{s.title && s.title !== s.piece_title ? ` · ${s.title}` : ""}</option>)}</select></label>
-          {own?.length === 0 && <p className="rounded-xl bg-[#fff0d0] px-4 py-3 text-sm text-[#7a4d00]">이 강의에 이어진 연주용 악보가 없습니다. <Link className="font-semibold underline" to="/videos?tab=scores">강의별 악보 넣기</Link>에서 MusicXML을 올리거나 아래에서 다른 곡을 고르세요.</p>}
+          {own?.length === 0 && <p className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">이 강의에 이어진 연주용 악보가 없습니다. <Link className="font-semibold underline" to="/videos?tab=scores">강의별 악보 넣기</Link>에서 MusicXML을 올리거나 아래에서 다른 곡을 고르세요.</p>}
           <label className="grid gap-1 text-sm">다른 곡의 악보 찾기<select className="field text-base" value={other} onChange={(e) => setOther(e.target.value)}><option value="">이 강의의 곡만</option>{pieces.data?.filter((p) => p.playable > 0 && !near.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
           {open.error && d.score && <Failed message={open.error} />}
           {count > 0 && <div className="grid gap-1"><Check label="악보의 일부만 연주함" on={d.from > 0} onChange={(v) => put(v ? { from: 1, to: count } : { from: 0, to: 0 })} />
@@ -199,7 +199,7 @@ function ImportScores() {
       <p className="mb-4 text-muted">직접 만든 MusicXML을 강의마다 넣습니다. 파일 이름이나 악보 제목에 곡 이름 또는 “12강”처럼 강 번호가 있으면 강의를 자동으로 찾습니다. 여러 파일이나 ZIP 하나를 한꺼번에 넣을 수 있습니다.</p>
       <h2 className="mb-2 text-base">어느 과정의 악보인가요?</h2>
       <Chips label="과정" options={(courses.data ?? []).map((c) => [c.id, c.title] as const)} value={at} onChange={(v) => { setCourse(v); if (files.length) void preview(files, v); }} />
-      <div className={`mt-4 grid place-items-center rounded-2xl border-2 border-dashed p-8 text-center ${over ? "border-blue bg-blue-soft" : "border-[#c9d0dc]"}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void add(e.dataTransfer.files); }}>
+      <div className={`mt-4 grid place-items-center rounded-2xl border-2 border-dashed p-8 text-center ${over ? "border-blue bg-blue-soft" : "border-edge"}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void add(e.dataTransfer.files); }}>
         <p className="font-semibold">MusicXML, MXL, ZIP 파일을 놓거나 고르세요</p>
         <button className="btn btn-primary mt-3" disabled={!at || !!busy} onClick={() => input.current?.click()}>파일 고르기</button>
         <input ref={input} type="file" multiple hidden accept=".zip,.musicxml,.xml,.mxl" aria-label="강의별 악보 파일" onChange={(e) => { void add(Array.from(e.target.files!)); e.target.value = ""; }} />

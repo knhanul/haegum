@@ -18,13 +18,15 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>로그인 · 누니 뮤직</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style nonce="{{.Nonce}}">
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#f1f3f6;color:#0d1b3d;font:16px/1.65 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all}
-main{width:100%;max-width:400px;padding:40px 32px;border-radius:20px;background:#fff}
-img{display:block;width:52px;height:52px}h1{margin:20px 0 6px;font-size:26px;line-height:1.35;letter-spacing:-.02em}p{margin:0;color:#55627d}
-.msg{margin-top:20px;padding:14px 16px;border-radius:12px;background:#fff0d0;color:#7a4d00}
-a{display:flex;align-items:center;justify-content:center;min-height:52px;margin-top:28px;border-radius:12px;background:#026ef8;color:#fff;font-weight:700;text-decoration:none}
-a:hover{background:#0158c8}a:focus-visible{outline:3px solid rgb(2 110 248/45%);outline-offset:3px}
-</style></head><body><main><img src="/favicon.svg" alt=""><h1>누니 뮤직</h1><p>해금 강의를 이어 보고 악보와 함께 연습합니다.</p>
+:root{color-scheme:light dark;--d:#d9dfde;--p:#fbfcfc;--i:#18211f;--m:#56625f;--b:#2350a8;--h:#1b3f87;--w:#f9ebc6;--t:#7a5200}
+@media(prefers-color-scheme:dark){:root{--d:#121817;--p:#1d2524;--i:#e3eae8;--m:#9aa8a5;--b:#4470cf;--h:#3a62ba;--w:#41351a;--t:#edc56b}}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;align-content:center;justify-items:center;padding:24px;background:var(--d);color:var(--i);font:16px/1.65 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all}
+main{width:100%;max-width:380px;padding:32px 28px;border-radius:8px;background:var(--p)}
+img{display:block;width:40px;height:40px}h1{margin:16px 0 4px;font-size:24px;line-height:1.35}p{margin:0;color:var(--m)}
+.msg{margin-top:20px;padding:12px 14px;border-radius:6px;background:var(--w);color:var(--t)}
+a{display:flex;align-items:center;justify-content:center;min-height:52px;margin-top:24px;border-radius:6px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
+a:hover{background:var(--h)}a:focus-visible{outline:3px solid var(--b);outline-offset:3px}
+</style></head><body><main><img src="/favicon.svg" alt=""><h1>누니 뮤직</h1><p>내 악보로 해금을 연습합니다.</p>
 {{with .Message}}<p class="msg" role="alert">{{.}}</p>{{end}}
 {{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</main></body></html>`))
 
@@ -100,6 +102,9 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	cache := "private, max-age=86400"
 	if strings.HasPrefix(name, "assets/") { // 파일 이름에 내용 해시가 들어 있다
 		cache = "private, max-age=31536000, immutable"
+	}
+	if name == "offline.json" || name == "sw.js" { // 새로 배포한 화면의 목록을 바로 받아야 한다
+		cache = "no-cache"
 	}
 	w.Header().Set("Cache-Control", cache)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))

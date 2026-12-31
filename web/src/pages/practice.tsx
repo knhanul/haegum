@@ -1,3 +1,12 @@
+import { timbreOf, timbreNames, type Timbre } from "../audio/sounds";
+import { FingerDesk } from "../components/finger-desk";
+import { StripMap } from "../components/strip-map";
+import { useRemote, useStand, type Stand } from "../lib/link";
+import type { Analysis, SymbolLine } from "../lib/shop";
+import { melodyFirst, partOnly, without, wordless, transposeAll as transpose } from "../music/arrange";
+import { SongSection } from "../components/song-row";
+import { useSongs } from "../lib/use-songs";
+import { useFingers } from "../practice/use-fingers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { micText } from "../audio/mic";
@@ -9,19 +18,18 @@ import { Sheet, type SheetHandle } from "../components/sheet";
 import { BenchPanel, Pill } from "../components/tool";
 import { usePhone } from "../lib/phone";
 import { Check, Chips, Failed, Icon, Loading, Modal, Stepper, useTitle } from "../components/ui";
-import { api, errorOf, get, useGet } from "../lib/api";
+import { api, get, getText, useGet } from "../lib/api";
 import { clock } from "../lib/format";
 import { useKeys, useWakeLock } from "../lib/keys";
 import { latency, presets, setPrefs, showNames, usePrefs, type Show } from "../lib/prefs";
 import type { Annotation, Doc, PieceDetail, Score as ScoreRow } from "../lib/types";
-import { transpose } from "../music/edit";
-import { fingerings, suggest } from "../music/haegum";
+import { fingerings } from "../music/haegum";
 import { jangdans, sobak, type Jangdan } from "../music/jangdan";
 import { jeongganTimeline, type Jeonggan } from "../music/jeonggan";
 import { readScore, type Score } from "../music/model";
 import { noteName } from "../music/names";
 import { buildTimeline, type Timeline } from "../music/timeline";
-import { defaultPlan, modeNames, roundBpm, roundPiano, type Mode, type Plan } from "../practice/phase";
+import { defaultPlan, modeNames, roundBpm, roundPiano, roundsOf, type Mode, type Plan } from "../practice/phase";
 import { useBench, type Accompany, type Bench } from "../practice/use-bench";
 import { clipPath, isClip } from "../practice/follow";
 import { useMarks, type Marks } from "../practice/use-marks";
@@ -31,12 +39,14 @@ const modeTips: Record<Mode, string> = {
   single: "한 음을 듣고 맞게 켜면 다음 음으로 갑니다.", alone: "피아노 없이 메트로놈에 맞춰 켭니다.", perform: "악보를 가리고 처음부터 끝까지 한 번에 켭니다.",
 };
 type Tab = "play" | "pitch" | "jangdan" | "finger" | "lesson" | "memo";
+/** 해금 악보에만 뜻이 있는 표시. 다른 악기 악보에서는 숨긴다 */
+const only: Show[] = ["finger", "string", "bow", "yul", "position", "ornament"];
 const tabs: [Tab, string][] = [["play", "연주"], ["pitch", "음정"], ["jangdan", "장단"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]];
 
 export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
-  const [data, setData] = useState<{ piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null } | null>(null);
+  const [data, setData] = useState<{ piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[]; words: string[] } | null>(null);
   const [error, setError] = useState("");
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -44,8 +54,11 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
     setData(null); setError("");
     (async () => {
       const doc = jeonggan ? await get<Doc<Jeonggan>>(`/docs/${id}`) : null, row = jeonggan ? null : await get<ScoreRow>(`/scores/${id}`), pid = doc?.piece_id ?? row?.piece_id;
-      const [piece, xml] = await Promise.all([pid ? get<PieceDetail>(`/pieces/${pid}`) : null, row?.version_id ? fetch(`/api/v1/versions/${row.version_id}/xml`).then(async (r) => { if (!r.ok) throw await errorOf(r); return r.text(); }) : null]);
-      if (live) setData({ piece, row, doc, xml });
+      const [piece, raw, info] = await Promise.all([pid ? get<PieceDetail>(`/pieces/${pid}`) : null, row?.version_id ? getText(`/versions/${row.version_id}/xml`) : null, row?.version_id ? get<{ analysis: Analysis; lines?: SymbolLine[] }>(`/versions/${row.version_id}/info`).catch(() => null) : null]);
+      const melody = info?.analysis?.melody ?? 0, words = (info?.lines ?? []).filter((l) => l.part === melody && (l.role === "lyric" || (l.role === "unknown" && l.hint === "lyric"))).map((l) => l.line.replace("lyric:", "")), xml = raw && melodyFirst(raw, melody), order = [melody, ...(info?.analysis?.parts ?? []).map((_, i) => i).filter((i) => i !== melody)];
+      // 같은 가락을 겹쳐 적은 파트처럼 기본으로 끄는 반주는 처음부터 소리 내지 않는다
+      const mute = info?.analysis?.accomp ? order.flatMap((p, i) => (i > 0 && (row?.parts?.[p]?.mute ?? !info.analysis.accomp.includes(p)) ? [i] : [])) : [], hide = order.flatMap((p, i) => (i > 0 && (row?.parts?.[p]?.hidden ?? spare(info?.analysis?.parts[p])) ? [i] : []));
+      if (live) setData({ piece, row, doc, xml, mute, hide, words });
     })().catch((e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [id, jeonggan, n]);
@@ -55,8 +68,10 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
   return <BenchPage key={id} {...data} params={params} />;
 }
 
-interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null }
-function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchParams }) {
+/** 원본에서 숨겼거나 다른 파트와 똑같은 파트는 처음에 보이지 않는다. 곡의 성부 설정에서 다시 켤 수 있다 */
+const spare = (p?: { hidden: boolean; duplicate?: number }) => !!p && (p.hidden || (p.duplicate ?? -1) >= 0);
+interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[]; words: string[] }
+function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & { params: URLSearchParams }) {
   const pf = usePrefs(), phone = usePhone(), [sheetOpen, setSheetOpen] = useState<null | PlayPart>(null);
   const nav = useNavigate();
   const [semis, setSemis] = useState(0);
@@ -70,13 +85,16 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
   const whole = range.from === 0 && range.to === count - 1;
   const rangeLabel = whole ? "전체" : range.from === range.to ? `${label(range.from)}${unit}` : `${label(range.from)}~${label(range.to)}${unit}`;
   const [line, lineError] = useMemo<[Timeline | null, string]>(() => { try { return [doc ? jeongganTimeline(doc.data, range.from, range.to) : score ? buildTimeline(score, range.from, range.to) : null, ""]; } catch (e) { return [null, (e as Error).message]; } }, [doc, score, range]);
-  const [plan, setPlanState] = useState<Plan>(() => { const s = piece?.state.plan as Partial<Plan> | undefined; return { ...defaultPlan, ...s, parts: s?.parts ?? {} }; });
+  const [plan, setPlanState] = useState<Plan>(() => { const s = piece?.state.plan as Partial<Plan> | undefined; return { ...defaultPlan, ...s, parts: s?.parts && Object.keys(s.parts).length ? s.parts : Object.fromEntries(mute.map((i) => [i, 0])) }; });
   const setPlan = useCallback((p: Partial<Plan>) => setPlanState((v) => ({ ...v, ...p })), []);
-  const base = Math.round(line?.baseBpm ?? 80), full = useMemo<Plan>(() => ({ ...plan, bpm: plan.bpm || last?.bpm || base, ramp: { ...plan.ramp, target: plan.ramp.target || base }, rounds: plan.rounds }), [plan, base, last]);
+  const base = Math.round(line?.baseBpm ?? 80), full = useMemo<Plan>(() => ({ ...plan, bpm: plan.bpm || last?.bpm || base, ramp: { ...plan.ramp, target: plan.ramp.target || base }, tones: score && (pf.tones || Object.keys(plan.voices ?? {}).length) ? Object.fromEntries(score.parts.map((p, i) => [i, plan.voices?.[i] ?? (pf.tones ? timbreOf(p.program) : "piano")])) : undefined }), [plan, base, last, pf.tones, score]);
+  const bowed = !row?.instrument || row.instrument === "haegum";
   const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "play");
   const [panel, setPanel] = useState(() => innerWidth >= 900);
   const [picking, setPicking] = useState<null | "from" | "to">(null);
-  const [selected, setSelected] = useState<string[]>([]);
+  const noteId = params.get("note") ?? "", [selected, setSelected] = useState<string[]>(noteId ? [noteId] : []);
+  const solo = !!score && score.parts.length > 1 && (pf.solo ?? phone), seen = useMemo(() => { if (!parsed || !("score" in parsed)) return null; if (!solo && !hide.length && pf.lyrics !== false) return parsed; let x = solo ? partOnly(parsed.xml, 0) : without(parsed.xml, hide); if (pf.lyrics === false) x = wordless(x, words); return { xml: x, score: readScore(x) }; }, [parsed, solo, hide, pf.lyrics]);
+  const wideLow = phone && matchMedia("(orientation: landscape)").matches, fingers = useFingers(row?.version_id ?? null, !!row && !doc);
   const [multi, setMulti] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -86,11 +104,15 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
   const marks = useMarks(row?.id ?? null, row?.version_id ?? null);
   const title = piece?.title ?? doc?.name ?? row?.title ?? "";
   useTitle(`${title} 연습`);
+  // 근거에서 넘어왔으면 그 음이 있는 마디를 펼쳐 보인다
+  useEffect(() => { const m = score?.notes.find((n) => n.id === noteId)?.measure; if (m === undefined) return; const t = setTimeout(() => sheet.current?.light([noteId], m), 900); return () => clearTimeout(t); }, [noteId, !!score]);
 
+  const songs = useSongs(row, score, line, semis);
   const style = doc ? "gugak" : piece?.genre.includes("산조") || piece?.form.includes("산조") ? "gugak" : piece ? "song" : "basic";
   const b = useBench({
-    line, plan: full, setPlan, view: sheet, accompany: acc, analyze: tab === "pitch" || full.record !== "none", title: `${title} ${rangeLabel}`, style,
+    song: songs.play, line, plan: full, setPlan, view: sheet, accompany: acc, analyze: tab === "pitch" || full.record !== "none", title: `${title} ${rangeLabel}`, style,
     log: { activity: doc ? "jeonggan" : "score", piece_id: piece?.id ?? null, score_id: row?.id ?? null, mode: full.mode, range: { from: range.from, to: range.to, label: rangeLabel } },
+    backing: (bpm) => (row?.version_id && score && score.parts.length > 1 ? { version_id: row.version_id, bpm, from: range.from, to: range.to, parts: score.parts.map((_, i) => i).filter((i) => i > 0 && (full.parts[i] ?? 1) > 0) } : undefined),
     rangeInfo: { from: range.from, to: range.to, label: rangeLabel }, measureOf: (nid) => score?.notes.find((n) => n.id === nid)?.measure,
   });
   const { stage } = b;
@@ -124,6 +146,7 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
     if (p) b.jump(p.sec); else toMeasure(n.measure);
   };
   const enterFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void root.current?.requestFullscreen?.().catch(() => {}); };
+  const hold = (nid: string) => { const n = score?.notes.find((x) => x.id === nid); if (!n || n.midi === null) return; setSelected([nid]); setTab(bowed ? "finger" : "memo"); setPanel(true); };
   const toggleRepeat = () => setPlan({ rounds: full.rounds === 0 ? 3 : 0 });
   const reveal = () => { const m = b.measure >= 0 ? b.measure : range.from; sheet.current?.reveal(m); };
   const bpmNow = active && b.shown ? b.shown : full.bpm;
@@ -131,6 +154,20 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
     play: () => void b.play(), stop: () => { if (active) b.stop(); }, prev: () => b.move(-1), next: () => b.move(1), repeat: toggleRepeat, slower: () => b.setBpm(bpmNow - 2), faster: () => b.setBpm(bpmNow + 2),
     record: () => void b.toggleRec(), full: enterFull, reveal, metronome: () => setPlan({ click: !full.click }),
   });
+
+  // 연결한 휴대폰에 지금 상태를 알리고, 휴대폰의 단추를 그대로 받는다
+  const far = useRemote(), pos = stage.state === "playing" ? stage.t.position() : null;
+  const backs = score ? score.parts.map((_, i) => i).filter((i) => i > 0 && !mute.includes(i)) : []; // 휴대폰의 반주 크기는 끈 파트를 되살리지 않는다
+  const stand: Stand | null = far.room?.host ? { page: "practice", title, piece_id: piece?.id ?? null, score_id: row?.id ?? null, version_id: row?.version_id ?? null, label: rangeLabel, from: range.from, to: range.to, bpm: bpmNow, base, playing: stage.state, mode: modeNames[full.mode], rounds: roundsOf(full), round: stage.phase?.round ?? 0, measure: stage.state === "playing" ? -1 : b.measure, click: full.click, recording: b.recording, last: (score?.measures.length ?? 1) - 1, accomp: backs.length ? Math.max(...backs.map((i) => plan.parts[i] ?? 1)) : songs.on ? pf.volumes.song : null, melody: (plan.parts[0] ?? 1) > 0, sec: pos?.phase.cursor ? pos.phase.origin + pos.t : 0, rate: pos?.phase.cursor ? pos.phase.rate * stage.t.rate : 0 } : null;
+  useStand(stand, stage.phase?.round ?? 0, (c) => { switch (c.do) {
+    case "play": if (stage.state !== "playing") void b.play(); break; case "pause": if (stage.state === "playing") void b.play(); break; case "stop": b.stop(); break; case "prev": b.move(-1); break; case "next": b.move(1); break;
+    case "bpm": b.setBpm(Number(c.v)); break; case "repeat": toggleRepeat(); break; case "click": setPlan({ click: !full.click }); break; case "record": void b.toggleRec(); break;
+    case "volume": if (songs.on) setPrefs({ volumes: { ...pf.volumes, song: Math.min(1, Math.max(0, Number(c.v) || 0)) } }); setPlan({ parts: { ...plan.parts, ...Object.fromEntries(backs.map((i) => [i, Math.min(1, Math.max(0, Number(c.v) || 0))])) } }); break;
+    case "melody": setPlan({ parts: { ...plan.parts, 0: (plan.parts[0] ?? 1) > 0 ? 0 : 1 } }); break;
+    case "page": sheet.current?.turn?.(Number(c.v) < 0 ? -1 : 1); break;
+    case "range": if (Array.isArray(c.v) && score) { const top = score.measures.length - 1, [x, y] = c.v.map((n) => Math.min(top, Math.max(0, Math.round(Number(n) || 0)))); setRange(x, y); } break;
+  } });
+  const live = !b.mic.active && far.room?.host && far.pitch ? { hz: far.pitch.hz, midi: far.pitch.midi, cents: far.pitch.cents } : null, heard = live ? { ...b, live, mic: { ...b.mic, active: true } } : b;
 
   if (parsed && "error" in parsed) return <main className="p-6"><Failed message={parsed.error} /><Link className="btn mt-4" to={`/pieces/${piece?.id}`}>곡으로 돌아가기</Link></main>;
   if (!line) return <main className="p-6"><Failed message={lineError || "연주할 음이 없습니다."} /></main>;
@@ -141,7 +178,7 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
     <div ref={root} className="bench" data-panel={panel ? "open" : "closed"} data-playing={phone && stage.state === "playing" ? "yes" : undefined}>
       <header className="bench-top">
         <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => { const back = params.get("back"); nav(back?.startsWith("/") && !back.startsWith("//") ? back : piece ? `/pieces/${piece.id}` : "/scores"); }}>{phone ? <Icon name="back" /> : "←"}</button>
-        <h1 className="min-w-0 flex-1 truncate text-base sm:text-lg">{title}</h1>
+        <h1 className="song min-w-0 flex-1 truncate text-base sm:text-lg">{title}{row?.arranged_from && <span className="ml-2 font-sans text-sm font-semibold text-muted">{row.title.replace(title, "").trim() || row.title}</span>}</h1>{far.room?.host && far.phones > 0 && <span className="badge badge-good">휴대폰 연결됨</span>}
         {phone ? <button className="iconbtn" aria-label="악보 보기 설정" onClick={() => setViewOpen(true)}><Icon name="view" /></button> : <>
         <button className="btn btn-small max-w-36 truncate" aria-label={`연습 구간 ${rangeLabel}`} onClick={() => setRangeOpen(true)}>{rangeLabel}</button>
         <span className="hidden px-1 text-sm font-semibold text-muted tabular-nums sm:inline" data-testid="bpm">{bpmNow}BPM</span>
@@ -155,29 +192,31 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
         <Pill name="구간" on={!whole} onClick={() => setRangeOpen(true)}>{rangeLabel}</Pill>
         <Pill name="빠르기" on={full.ramp.on} onClick={() => setSheetOpen("tempo")}>{String(full.bpm)}</Pill>
         <Pill name="방법" onClick={() => setSheetOpen("mode")}>{modeNames[full.mode]}</Pill>
-        <Pill name="반복" onClick={() => setSheetOpen("repeat")}>{full.rounds === 0 ? "계속" : `${full.rounds}회`}</Pill>
+        <Pill name="반복" onClick={() => setSheetOpen("repeat")}>{full.rounds === 0 ? "계속" : `${roundsOf(full)}회`}</Pill>
       </nav>}
 
       <section className="bench-sheet" aria-label="악보">
-        {phone && active && <p className="pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-ink/85 px-3 py-1 text-sm font-semibold text-white tabular-nums" role="status">{bpmNow}BPM{p?.round ? ` · ${p.round}${p.rounds ? `/${p.rounds}` : ""}회` : ""}{p?.label && ` · ${p.label}`}</p>}
+        {phone && active && <p className="pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-solid/85 px-3 py-1 text-sm font-semibold text-white tabular-nums" role="status">{bpmNow}BPM{p?.round ? ` · ${p.round}${p.rounds ? `/${p.rounds}` : ""}회` : ""}{p?.label && ` · ${p.label}`}</p>}
         {doc ? <JeongganView ref={sheet} doc={doc.data} zoom={pf.zoom} hangul={hangul} range={whole ? null : range} hide={hideNow} follow={pf.follow} sol={pf.show.includes("solfege")} onCell={(c, k) => { if (pick(c)) return; const v = line.visits.find((x) => x.measure === c); if (v) b.jump(v.sec + line.toSec(k)); if (hideNow) sheet.current?.reveal(c); }} />
-          : parsed && score && <Sheet ref={sheet} xml={parsed.xml} score={score} zoom={pf.zoom} show={pf.show} marks={marks.marks} hwang={pf.hwang} follow={pf.follow} range={whole ? null : range} hide={hideNow ? range : null} selected={selected} onNote={onNote}
+          : seen && <Sheet ref={sheet} xml={seen.xml} score={seen.score} flow={wideLow} over={semis || !bowed || !pf.show.includes("finger") ? undefined : fingers.over} onHold={hold} zoom={pf.zoom} show={bowed ? pf.show : pf.show.filter((x) => !only.includes(x))} marks={marks.marks} hwang={pf.hwang} follow={pf.follow} range={whole ? null : range} hide={hideNow ? range : null} selected={selected} onNote={onNote}
             onMeasure={(m) => { if (pick(m)) return; if (hideNow) sheet.current?.reveal(m); toMeasure(m); }} />}
-        {hint && <p className="absolute inset-x-3 top-2 z-10 mx-auto w-fit max-w-[92%] rounded-xl bg-[#fff0d0] px-4 py-2 text-sm font-semibold text-[#7a4d00]" role="status">{hint}{picking && <button className="ml-3 underline" onClick={() => setPicking(null)}>그만두기</button>}{!picking && !stage.notice && row?.reviewed === false && <Link className="ml-3 underline" to={`/edit/${row.id}`}>교정하기</Link>}</p>}
+        {hint && <p className="absolute inset-x-3 top-2 z-10 mx-auto w-fit max-w-[92%] rounded-xl bg-warn-soft px-4 py-2 text-sm font-semibold text-warn" role="status">{hint}{picking && <button className="ml-3 underline" onClick={() => setPicking(null)}>그만두기</button>}{!picking && !stage.notice && row?.reviewed === false && <Link className="ml-3 underline" to={`/edit/${row.id}`}>교정하기</Link>}</p>}
         {p && (p.kind === "count" || p.kind === "rest") && stage.state === "playing" && (
-          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center" role="status"><div className="pointer-events-auto rounded-3xl bg-ink/90 px-10 py-6 text-center text-white"><p className="text-lg font-semibold">{p.kind === "count" ? "예비 박" : "쉬는 시간"}</p><p className="text-6xl font-bold tabular-nums">{b.beat}</p><button className="mt-3 text-sm underline" onClick={b.stop}>멈추기</button></div></div>
+          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center" role="status"><div className="pointer-events-auto rounded-3xl bg-solid/90 px-10 py-6 text-center text-white"><p className="text-lg font-semibold">{p.kind === "count" ? "예비 박" : "쉬는 시간"}</p><p className="text-6xl font-bold tabular-nums">{b.beat}</p><button className="mt-3 text-sm underline" onClick={b.stop}>멈추기</button></div></div>
         )}
         {b.summary && stage.state === "idle" && <SummaryCard b={b} onWeak={score ? () => { marks.add("weak", { m: range.from, to: range.to, b: 0 }, "취약"); } : undefined} />}
       </section>
 
       {panel && (
         <BenchPanel onClose={() => setPanel(false)}>
-          <div className="flex flex-none gap-0.5 overflow-x-auto border-b border-line p-1" role="tablist">{tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="h-10 flex-1 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-muted aria-selected:bg-ink aria-selected:text-white" onClick={() => setTab(k)}>{name}</button>)}</div>
+          <div className="flex flex-none overflow-x-auto border-b border-line px-1" role="tablist">{tabs.filter(([k]) => k !== "finger" || bowed).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{name}</button>)}</div>
           <div className="bench-panel-body" role="tabpanel">
-            {tab === "play" && <PlayPanel part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
-            {tab === "pitch" && <PitchPanel b={b} plan={full} score={score} onGo={toMeasure} />}
+            {tab === "play" && <PlayPanel song={row?.version_id && !doc ? <SongSection kit={songs} row={row} here={here} parts={score?.parts.length ?? 0} plan={full} setPlan={setPlan} onStop={() => { if (active) b.stop(); }} /> : undefined} part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
+            {tab === "pitch" && live && <p className="mb-3 rounded-lg bg-tint px-3 py-2 text-sm" role="status">연결한 휴대폰이 듣고 있습니다. 음정만 보이고, 박자는 판단하지 않습니다.</p>}
+            {tab === "pitch" && <PitchPanel b={heard} plan={full} score={score} onGo={toMeasure} />}
             {tab === "jangdan" && <JangdanPanel acc={acc} setAcc={(v) => { setAcc(v); if (active) b.stop(); }} line={line} meter={score ? `${score.measures[range.from].beats}/${score.measures[range.from].beatType}` : `${doc!.data.per}정간`} suggested={piece?.jangdan || piece?.section_jang || ""} />}
-            {tab === "finger" && <FingerPanel score={score} selected={selected} marks={marks} current={b.live?.midi ?? null} range={range} fifths={score?.measures[range.from]?.fifths ?? -2} locked={!!semis} />}
+            {tab === "finger" && bowed && score && row && <FingerDesk f={fingers} score={score} selected={selected} range={range} rangeLabel={rangeLabel} here={here} locked={!!semis} onGo={(m, i) => { setSelected([i]); sheet.current?.light([i], m); }} />}
+            {tab === "finger" && bowed && <FingerPanel score={score} selected={selected} marks={marks} current={b.live?.midi ?? null} fifths={score?.measures[range.from]?.fifths ?? -2} locked={!!semis} />}
             {tab === "lesson" && <LessonPanel piece={piece} scoreId={row?.id ?? null} here={here} range={range} label={rangeLabel} />}
             {tab === "memo" && (score ? <MemoPanel score={score} marks={marks} selected={selected} setSelected={setSelected} multi={multi} setMulti={setMulti} range={range} rangeLabel={rangeLabel} go={toMeasure} setRange={setRange} /> : <p className="text-muted">정간보의 메모와 시김새는 <Link className="font-semibold text-blue-dark underline" to={`/jeonggan/${doc!.id}`}>정간보 편집</Link>에서 적습니다.</p>)}
           </div>
@@ -194,24 +233,25 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
         <button className="barbtn" aria-label={`이전 ${unit}`} onClick={() => b.move(-1)}><Icon name="prev" />이전</button>
         <button className="playbtn" aria-label={stage.state === "playing" ? "일시정지" : active ? "이어서 재생" : "연습 시작"} onClick={() => void b.play()} disabled={full.mode === "single"}><Icon name={stage.state === "playing" ? "pause" : "play"} size={30} /></button>
         <button className="barbtn" aria-label="멈춤" disabled={!active} onClick={b.stop}><Icon name="stop" />멈춤</button>
-        <button className="barbtn" aria-pressed={full.rounds === 0} onClick={toggleRepeat} title="멈출 때까지 반복"><Icon name="repeat" />{full.rounds === 0 ? "계속" : `${p?.round && active ? `${p.round}/` : ""}${full.rounds}회`}</button>
+        <button className="barbtn" aria-pressed={full.rounds === 0} onClick={toggleRepeat} title="멈출 때까지 반복"><Icon name="repeat" />{roundsOf(full) === 0 ? "계속" : `${p?.round && active ? `${p.round}/` : ""}${roundsOf(full)}회`}</button>
         <span className="flex items-center gap-1 rounded-xl bg-tint px-1" role="group" aria-label="연습 속도">
           <button className="step border-0 bg-transparent" aria-label="느리게" onClick={() => b.setBpm(bpmNow - 2)}>−</button>
           <span className="w-10 text-center font-bold tabular-nums" aria-live="polite">{bpmNow}</span>
           <button className="step border-0 bg-transparent" aria-label="빠르게" onClick={() => b.setBpm(bpmNow + 2)}>＋</button>
         </span>
         <button className="barbtn rec" aria-pressed={b.recording} onClick={() => void b.toggleRec()}><Icon name="rec" fill={b.recording} />{b.recording ? "녹음 중" : "녹음"}</button>
+        {score && <StripMap className="max-lg:hidden" score={score} range={whole ? null : range} now={b.measure >= 0 ? b.measure : undefined} tone={fingers.over.size || fingers.layer?.original.some((o) => o.role === "fingering") ? fingers.tone : undefined} weak={marks.marks.flatMap((a) => (a.kind === "weak" && a.anchor.m !== undefined ? [a.anchor.m] : []))} onPick={toMeasure} onRange={active ? undefined : setRange} />}
         <span className="hidden min-w-32 text-sm text-muted lg:block" role="status">{p ? `${p.label}${p.round ? ` · ${p.round}${p.rounds ? `/${p.rounds}` : ""}회` : ""}${p.piano && p.piano < 1 ? ` · 피아노 ${Math.round(p.piano * 100)}%` : ""}` : `${modeNames[full.mode]}`}</span>
       </footer>}
 
       {full.mode === "single" && <SingleNotes line={line} view={sheet} b={b} onLeave={() => setPlan({ mode: "together" })} />}
-      {rangeOpen && <RangeModal count={count} label={label} unit={unit} range={range} set={setRange} pick={() => { setPicking("from"); setRangeOpen(false); }} marks={marks.marks} piece={piece} onClose={() => setRangeOpen(false)} />}
+      {rangeOpen && <RangeModal drill={row?.version_id ? row.id : undefined} count={count} label={label} unit={unit} range={range} set={setRange} pick={() => { setPicking("from"); setRangeOpen(false); }} marks={marks.marks} piece={piece} onClose={() => setRangeOpen(false)} />}
       {sheetOpen && <Modal title={{ mode: "연습 방법", repeat: "반복과 쉬는 시간", tempo: "빠르기", rest: "" }[sheetOpen]} onClose={() => setSheetOpen(null)}>
         {sheetOpen === "tempo" && <Tempo bpm={bpmNow} base={base} set={b.setBpm} />}
         <PlayPanel part={sheetOpen} plan={full} setPlan={setPlan} base={base} parts={[]} active={active} semis={semis} micState={b.mic.state} />
       </Modal>}
-      {viewOpen && <ViewModal onClose={() => setViewOpen(false)} jeonggan={!!doc} hangul={hangul} setHangul={setHangul} />}
-      {marks.error && <p className="fixed bottom-20 left-3 z-20 rounded-xl bg-[#fde6e6] px-4 py-2 text-sm" role="alert">표시를 저장하지 못했습니다. 잠시 뒤 다시 저장합니다.</p>}
+      {viewOpen && <ViewModal onClose={() => setViewOpen(false)} parts={score?.parts.length ?? 1} solo={solo} jeonggan={!!doc} hangul={hangul} setHangul={setHangul} />}
+      {marks.error && <p className="fixed bottom-20 left-3 z-20 rounded-xl bg-bad-soft px-4 py-2 text-sm" role="alert">표시를 저장하지 못했습니다. 잠시 뒤 다시 저장합니다.</p>}
     </div>
   );
 }
@@ -219,7 +259,7 @@ function BenchPage({ piece, row, doc, xml, params }: Data & { params: URLSearchP
 function SummaryCard({ b, onWeak }: { b: Bench; onWeak?: () => void }) {
   const s = b.summary!, [rated, setRated] = useState<boolean | null>(null), [weak, setWeak] = useState(false);
   return (
-    <div className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-lg rounded-2xl border border-line bg-white p-4 shadow-xl" role="dialog" aria-label="연습 결과">
+    <div className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-lg rounded-2xl border border-line bg-panel p-4 shadow-xl" role="dialog" aria-label="연습 결과">
       <div className="flex items-start justify-between gap-3">
         <div>
           {s.rounds > 0 && <p className="text-lg font-bold">끝까지 {s.rounds}회, {s.bpm}BPM</p>}
@@ -255,14 +295,14 @@ function Tempo({ bpm, base, set }: { bpm: number; base: number; set: (v: number)
 
 type PlayPart = "mode" | "repeat" | "tempo" | "rest";
 /** part 를 주면 그 부분만 보인다. 휴대전화는 자주 바꾸는 것을 따로 띄운다 */
-function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, micState }: { part?: PlayPart; plan: Plan; setPlan: (p: Partial<Plan>) => void; base: number; parts: { id: string; name: string }[]; active: boolean; semis: number; setSemis?: (n: number) => void; micState: keyof typeof micText }) {
-  const saved = useGet<Doc<Plan>[]>("/docs?kind=preset");
+function PlayPanel({ song, part, plan, setPlan, base, parts, active, semis, setSemis, micState }: { song?: React.ReactNode; part?: PlayPart; plan: Plan; setPlan: (p: Partial<Plan>) => void; base: number; parts: { id: string; name: string }[]; active: boolean; semis: number; setSemis?: (n: number) => void; micState: keyof typeof micText }) {
+  const pf = usePrefs(), saved = useGet<Doc<Plan>[]>("/docs?kind=preset");
   const [name, setName] = useState<string | null>(null), [err, setErr] = useState("");
   const save = async () => {
     if (!name?.trim()) return;
     try { const old = saved.data?.find((d) => d.name === name.trim()); if (old) await api("PUT", `/docs/${old.id}`, { kind: "preset", data: { ...plan, bpm: 0 }, base_version: old.version }); else await api("POST", "/docs", { kind: "preset", name: name.trim(), data: { ...plan, bpm: 0 } }); setName(null); saved.reload(); } catch (e) { setErr((e as Error).message); }
   };
-  const rounds = plan.rounds || 5, see = (k: PlayPart) => !part || part === k;
+  const rounds = roundsOf(plan) || 5, see = (k: PlayPart) => !part || part === k;
   return (
     <div className="grid gap-4">
       {active && <p className="text-sm text-muted">바꾼 설정은 다음에 시작할 때부터 적용됩니다. 속도는 바로 바뀝니다.</p>}
@@ -282,30 +322,42 @@ function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, 
       {see("tempo") && <section className="grid gap-1">
         <h2 className="mb-1 text-base phone:hidden">속도와 피아노</h2>
         <p className="text-sm text-muted phone:hidden">악보에 적힌 빠르기 {base}BPM</p>
-        <Check label="회마다 빠르게" on={plan.ramp.on} onChange={(on) => setPlan({ ramp: { ...plan.ramp, on } })} />
-        {plan.ramp.on && <><Stepper label="한 번에" value={plan.ramp.step} min={1} max={30} unit="BPM" onChange={(step) => setPlan({ ramp: { ...plan.ramp, step } })} /><Stepper label="목표 속도" value={plan.ramp.target} min={20} max={300} unit="BPM" onChange={(target) => setPlan({ ramp: { ...plan.ramp, target } })} /></>}
+        <Check label="회마다 빠르게" on={plan.ramp.on} onChange={(on) => setPlan({ ramp: { ...plan.ramp, on, stop: on } })} />
+        {plan.ramp.on && <><Stepper label="한 번에" value={plan.ramp.step} min={1} max={30} unit="BPM" onChange={(step) => setPlan({ ramp: { ...plan.ramp, step } })} /><Stepper label="목표 속도" value={plan.ramp.target} min={20} max={300} unit="BPM" onChange={(target) => setPlan({ ramp: { ...plan.ramp, target } })} /><Check label={`목표 속도로 켜면 멈추기 (모두 ${roundsOf({ ...plan, ramp: { ...plan.ramp, stop: true } })}회)`} on={!!plan.ramp.stop} onChange={(stop) => setPlan({ ramp: { ...plan.ramp, stop } })} /></>}
         <Check label="회마다 피아노 줄이기" on={plan.fade.on} onChange={(on) => setPlan({ fade: { ...plan.fade, on } })} />
-        {(plan.ramp.on || plan.fade.on) && <p className="rounded-xl bg-tint px-3 py-2 text-sm tabular-nums">{Array.from({ length: Math.min(8, rounds) }, (_, i) => `${i + 1}회 ${roundBpm(plan, i + 1)}BPM${plan.fade.on ? ` 피아노 ${Math.round(roundPiano(plan, i + 1) * 100)}%` : ""}`).join(", ")}</p>}
+        {(plan.ramp.on || plan.fade.on) && <p className="rounded-xl bg-tint px-3 py-2 text-sm tabular-nums">{Array.from({ length: Math.min(12, rounds) }, (_, i) => `${i + 1}회 ${roundBpm(plan, i + 1)}BPM${plan.fade.on ? ` 피아노 ${Math.round(roundPiano(plan, i + 1) * 100)}%` : ""}`).join(", ")}</p>}
         <Check label="메트로놈 소리" on={plan.click} onChange={(click) => setPlan({ click, clickInAnswer: click })} />
       </section>}
       {see("rest") && parts.length > 1 && (
-        <section><h2 className="mb-1 text-base">파트 소리</h2>{parts.map((p, i) => <label key={p.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{p.name}</span><input type="range" className="h-10 w-32 accent-blue" aria-label={`${p.name} 음량`} min={0} max={1} step={0.1} value={plan.parts[i] ?? 1} onChange={(e) => setPlan({ parts: { ...plan.parts, [i]: Number(e.target.value) } })} /></label>)}</section>
+        <PartMixer parts={parts} plan={plan} setPlan={setPlan} />
       )}
+      {see("rest") && song}
       {see("rest") && <section>
         <h2 className="mb-2 text-base">자동 녹음</h2>
         <Chips label="자동 녹음" options={[["none", "안 함"], ["last", "마지막 회"], ["all", "모든 회"]]} value={plan.record} onChange={(record) => setPlan({ record })} />
         {plan.record !== "none" && <p className="mt-1 text-sm text-muted">시작할 때 마이크를 켭니다. 피아노 소리가 섞이지 않게 헤드폰을 권합니다.</p>}
         {micText[micState] && <p className="mt-1 text-sm text-loop" role="alert">{micText[micState]}</p>}
       </section>}
+      {see("rest") && !part && parts.length > 0 && <Check label="악보에 정한 악기 소리로 듣기" hint="끄면 모두 피아노로 들립니다" on={!!pf.tones} onChange={(tones) => setPrefs({ tones })} />}
       {see("rest") && setSemis && <section><h2 className="mb-1 text-base">조옮김</h2><Stepper label="반음" value={semis} min={-12} max={12} onChange={(v) => setSemis(Math.round(v))} />{semis !== 0 && <button className="btn btn-small mt-1" onClick={() => setSemis(0)}>원래 조로</button>}</section>}
       {see("rest") && <section>
         <h2 className="mb-2 text-base">내 연습 설정</h2>
-        <div className="flex flex-wrap gap-1.5">{saved.data?.map((d) => <span key={d.id} className="inline-flex items-center rounded-full bg-tint"><button className="px-3 py-2 text-sm font-semibold" onClick={() => { const { bpm: _, parts: __, ...rest } = d.data; setPlan(rest); }}>{d.name}</button><button className="px-2 py-2 text-muted" aria-label={`${d.name} 지우기`} onClick={() => void api("DELETE", `/docs/${d.id}`).then(saved.reload)}>×</button></span>)}
+        <div className="flex flex-wrap gap-1.5">{saved.data?.map((d) => <span key={d.id} className="inline-flex items-center rounded-full bg-tint"><button className="px-3 py-2 text-sm font-semibold" onClick={() => { const { bpm: _, parts: __, voices: ___, ...rest } = d.data; setPlan(rest); }}>{d.name}</button><button className="px-2 py-2 text-muted" aria-label={`${d.name} 지우기`} onClick={() => void api("DELETE", `/docs/${d.id}`).then(saved.reload)}>×</button></span>)}
           {name === null ? <button className="chip chip-small" onClick={() => setName("")}>지금 설정 저장</button> : <span className="flex w-full gap-2"><input className="field field-small" autoFocus placeholder="설정 이름" aria-label="설정 이름" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); }} /><button className="btn btn-small" onClick={() => void save()}>저장</button></span>}</div>
         {err && <p className="text-sm text-loop" role="alert">{err}</p>}
       </section>}
     </div>
   );
+}
+
+/** 파트마다 크기, 끄기, 혼자 듣기, 소리 바꾸기. 혼자 듣기를 풀면 앞의 크기로 돌아간다 */
+function PartMixer({ parts, plan, setPlan }: { parts: { id: string; name: string }[]; plan: Plan; setPlan: (p: Partial<Plan>) => void }) {
+  const kept = useRef<Record<number, number> | null>(null), vol = (i: number) => plan.parts[i] ?? 1, alone = parts.filter((_, i) => vol(i) > 0).length === 1 ? parts.findIndex((_, i) => vol(i) > 0) : -1;
+  const solo = (i: number) => { if (alone === i) { setPlan({ parts: kept.current ?? {} }); kept.current = null; return; } if (alone < 0) kept.current = plan.parts; setPlan({ parts: Object.fromEntries(parts.map((_, k) => [k, k === i ? vol(i) || 1 : 0])) }); };
+  return <section><h2 className="mb-1 text-base">파트 소리</h2><ul className="border-t border-line">{parts.map((p, i) => <li key={p.id} className="grid gap-1 border-b border-line py-2 text-sm" aria-label={p.name}>
+    <div className="flex items-center gap-1.5"><b className="min-w-0 flex-1 truncate font-semibold">{p.name}</b><button className="btn btn-small" aria-label={`${p.name}만 듣기`} aria-pressed={alone === i} onClick={() => solo(i)}>이것만</button><button className="btn btn-small" aria-label={`${p.name} 끄기`} aria-pressed={vol(i) === 0} onClick={() => setPlan({ parts: { ...plan.parts, [i]: vol(i) ? 0 : 1 } })}>끄기</button></div>
+    <div className="flex items-center gap-2"><input type="range" className="h-9 min-w-0 flex-1 accent-blue" aria-label={`${p.name} 음량`} min={0} max={1} step={0.1} value={vol(i)} onChange={(e) => setPlan({ parts: { ...plan.parts, [i]: Number(e.target.value) } })} /><select className="field field-small w-32" aria-label={`${p.name} 소리`} value={plan.voices?.[i] ?? ""} onChange={(e) => { const { [i]: _, ...rest } = plan.voices ?? {}; setPlan({ voices: e.target.value ? { ...rest, [i]: e.target.value as Timbre } : rest }); }}><option value="">기본 소리</option>{Object.entries(timbreNames).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
+  </li>)}</ul></section>;
 }
 
 function PitchPanel({ b, plan, score, onGo }: { b: Bench; plan: Plan; score: Score | null; onGo: (m: number) => void }) {
@@ -319,7 +371,7 @@ function PitchPanel({ b, plan, score, onGo }: { b: Bench; plan: Plan; score: Sco
       {micText[b.mic.state] && <p className="text-sm text-loop" role="alert">{micText[b.mic.state]}</p>}
       <p className="text-sm text-muted">소리는 이 기기 안에서만 분석합니다. 녹음을 누르지 않으면 저장하거나 보내지 않습니다.</p>
       {b.mic.active && <PitchMeter hz={b.live?.hz ?? 0} cents={b.live?.cents ?? null} midi={b.live?.midi ?? null} tolerance={pf.tolerance} label={b.live?.midi === null && b.live.hz ? noteName(69 + 12 * Math.log2(b.live.hz / pf.a4)) : undefined} />}
-      {b.leak && <p className="rounded-xl bg-[#fff0d0] px-3 py-2 text-sm text-[#7a4d00]" role="status">스피커의 피아노 소리가 마이크로 들어옵니다. 헤드폰을 쓰거나 "듣고 따라 하기"로 연습하면 정확합니다.</p>}
+      {b.leak && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn" role="status">스피커의 피아노 소리가 마이크로 들어옵니다. 헤드폰을 쓰거나 "듣고 따라 하기"로 연습하면 정확합니다.</p>}
       {plan.mode === "together" && !b.leak && <p className="text-sm text-muted">함께 켜기에서는 헤드폰을 써야 내 소리만 분석합니다.</p>}
       {!calibrated && <p className="text-sm text-muted">박자 비교는 소리 지연을 맞춘 뒤에 나옵니다. <Link className="font-semibold text-blue-dark underline" to="/settings?tab=sound">지연 맞추기</Link></p>}
       {r && (
@@ -353,11 +405,11 @@ function JangdanPanel({ acc, setAcc, line, meter, suggested }: { acc: Accompany 
           <p className="font-semibold">{j.name} · {j.meter}</p>
           <JangdanRow j={j} />
           <Stepper label="큰박 하나에 악보의" value={acc.pulses} min={0.5} max={4} step={0.5} unit="박" onChange={(pulses) => setAcc({ ...acc, pulses })} />
-          {bar > 0 && beats % bar !== 0 && bar % beats !== 0 && <p className="rounded-xl bg-[#fff0d0] px-3 py-2 text-sm text-[#7a4d00]">악보의 박자({meter})와 장단 한 바퀴({beats}박)의 길이가 달라 마디와 어긋날 수 있습니다.</p>}
+          {bar > 0 && beats % bar !== 0 && bar % beats !== 0 && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">악보의 박자({meter})와 장단 한 바퀴({beats}박)의 길이가 달라 마디와 어긋날 수 있습니다.</p>}
           {j.note && <p className="text-sm text-muted">{j.note}</p>}
         </>
       )}
-      <Link className="text-sm font-semibold text-blue-dark underline" to="/basics?tab=jangdan">장단 연습과 고치기</Link>
+      <Link className="text-sm font-semibold text-blue-dark underline" to="/jangdan">장단 연습과 고치기</Link>
     </div>
   );
 }
@@ -371,7 +423,7 @@ export function JangdanRow({ j, at }: { j: Pick<Jangdan, "groups" | "strokes">; 
   );
 }
 
-function FingerPanel({ score, selected, marks, current, range, fifths, locked }: { score: Score | null; selected: string[]; marks: Marks; current: number | null; range: { from: number; to: number }; fifths: number; locked: boolean }) {
+function FingerPanel({ score, selected, marks, current, fifths, locked }: { score: Score | null; selected: string[]; marks: Marks; current: number | null; fifths: number; locked: boolean }) {
   const pf = usePrefs();
   const n = score?.notes.find((x) => x.id === selected[0]), midi = n?.midi ?? current, list = midi ? fingerings(midi, pf.setup) : [];
   const [pos, setPos] = useState(pf.setup.positions[0].id);
@@ -379,22 +431,17 @@ function FingerPanel({ score, selected, marks, current, range, fifths, locked }:
   useEffect(() => { if (list[0]?.position) setPos(list[0].position); }, [midi]);
   const anchor = n && { note: n.id, m: n.measure, b: n.at, p: n.part };
   const put = (f: (typeof list)[0]) => { if (!anchor) return; for (const k of ["finger", "string", "position"] as const) { const old = marks.marks.find((a) => a.kind === k && a.anchor.note === n!.id); if (old) marks.remove(old.id); } marks.add("finger", anchor, f.finger ? String(f.finger) : "0"); marks.add("string", anchor, f.string); if (f.position) marks.add("position", anchor, pf.setup.positions.find((p) => p.id === f.position)!.name); };
-  const fillAll = () => {
-    const notes = score!.notes.filter((x) => x.part === 0 && x.midi !== null && !x.tieStop && x.measure >= range.from && x.measure <= range.to && !marks.marks.some((a) => a.kind === "finger" && a.anchor.note === x.id));
-    suggest(notes.map((x) => x.midi!), pf.setup).forEach((f, i) => { if (!f) return; const a = { note: notes[i].id, m: notes[i].measure, b: notes[i].at, p: 0 }; marks.add("finger", a, String(f.finger), {}, "review"); marks.add("string", a, f.string, {}, "review"); });
-  };
   const mine = n && marks.marks.filter((a) => a.anchor.note === n.id && (a.kind === "finger" || a.kind === "string"));
   return (
-    <div className="grid gap-3">
+    <details className="mt-4 border-t border-line pt-3" open={!score || !!n}><summary className="mb-3 cursor-pointer font-semibold">짚는 자리</summary><div className="grid gap-3">
       <Chips label="음 이름" options={[["solfege", "계이름"], ["yul", "율명"], ["note", "음이름"]]} value={style} onChange={setStyle} />
       {midi ? <p className="text-lg font-bold">{nameOf(midi, style, pf.hwang, fifths)} <span className="text-sm font-medium text-muted">{noteName(midi)}</span></p> : <p className="text-sm text-muted">악보에서 음을 누르면 짚는 자리를 보여 줍니다.</p>}
       {score && list.length > 0 && <ul className="grid gap-1">{list.slice(0, 5).map((f, i) => { const on = mine?.some((a) => a.kind === "finger" && a.data.v === String(f.finger)) && mine.some((a) => a.kind === "string" && a.data.v === f.string); return <li key={i}><button className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-line px-3 text-left text-sm aria-pressed:border-blue aria-pressed:bg-blue-soft" aria-pressed={!!on} disabled={!anchor || locked} onClick={() => put(f)}><span>{fingText(f, pf.setup)}</span>{i === 0 && <span className="badge">추천</span>}</button></li>; })}</ul>}
       {locked && <p className="text-sm text-muted">조옮김 중에는 운지를 저장하지 않습니다.</p>}
       <Chips label="자리" options={pf.setup.positions.map((p) => [p.id, p.name] as const)} value={pos} onChange={setPos} />
       <Fingerboard setup={pf.setup} position={pos} target={midi} style={style} hwang={pf.hwang} fifths={fifths} />
-      {score && !locked && <button className="btn btn-small" onClick={fillAll}>이 구간의 빈 음에 추천 운지 넣기</button>}
-      <p className="text-sm text-muted">추천 운지는 손 이동이 적은 쪽을 계산한 값입니다. 교재와 선생님의 운지를 우선하세요. 조율과 자리는 <Link className="underline" to="/settings?tab=haegum">설정</Link>에서 바꿉니다.</p>
-    </div>
+      <p className="text-sm text-muted">조율과 자리로 계산한 짚을 수 있는 곳입니다. 어느 것을 쓸지는 교재와 선생님의 운지를 따르세요. 조율과 자리는 <Link className="underline" to="/settings?tab=haegum">설정</Link>에서 바꿉니다.</p>
+    </div></details>
   );
 }
 
@@ -450,7 +497,7 @@ function MemoPanel({ score, marks, selected, setSelected, multi, setMulti, range
           <button className="btn btn-small" onClick={() => marks.add("weak", { m: range.from, b: 0, to: range.to }, "취약")}>{rangeLabel} 취약 구간으로</button>
         </div>
       </section>
-      {review.length > 0 && <div className="flex items-center justify-between gap-2 rounded-xl bg-[#fff0d0] px-3 py-2 text-sm text-[#7a4d00]"><span>확인할 표시 {review.length}개</span><button className="btn btn-small" onClick={() => review.forEach((a) => marks.set({ ...a, state: "ok" }))}>모두 맞음</button></div>}
+      {review.length > 0 && <div className="flex items-center justify-between gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn"><span>확인할 표시 {review.length}개</span><button className="btn btn-small" onClick={() => review.forEach((a) => marks.set({ ...a, state: "ok" }))}>모두 맞음</button></div>}
       <ul className="border-t border-line">{listed.slice(0, 200).map((a) => (
         <li key={a.id} className="flex items-center gap-2 border-b border-line py-1.5 text-sm">
           <button className="min-w-0 flex-1 text-left" onClick={() => (a.kind === "weak" || a.kind === "section" ? setRange(a.anchor.m ?? 0, a.anchor.to ?? a.anchor.m ?? 0) : go(a.anchor.m ?? 0))}><span className="badge mr-2">{words[a.kind]}</span>{score.measures[a.anchor.m ?? 0]?.label}마디 {a.data.v}</button>
@@ -461,7 +508,7 @@ function MemoPanel({ score, marks, selected, setSelected, multi, setMulti, range
   );
 }
 
-function RangeModal({ count, label, unit, range, set, pick, marks, piece, onClose }: { count: number; label: (i: number) => string; unit: string; range: { from: number; to: number }; set: (a: number, b: number) => void; pick: () => void; marks: Annotation[]; piece: PieceDetail | null; onClose: () => void }) {
+function RangeModal({ drill, count, label, unit, range, set, pick, marks, piece, onClose }: { count: number; label: (i: number) => string; unit: string; range: { from: number; to: number }; set: (a: number, b: number) => void; pick: () => void; marks: Annotation[]; piece: PieceDetail | null; drill?: string; onClose: () => void }) {
   const [a, setA] = useState(range.from), [z, setZ] = useState(range.to);
   const options = Array.from({ length: count }, (_, i) => <option key={i} value={i}>{label(i)}{unit}</option>);
   const named = marks.filter((m) => m.kind === "section" || m.kind === "weak");
@@ -472,13 +519,14 @@ function RangeModal({ count, label, unit, range, set, pick, marks, piece, onClos
         <div className="flex items-center gap-2"><select className="field" aria-label="시작" value={a} onChange={(e) => { const v = Number(e.target.value); setA(v); if (z < v) setZ(v); }}>{options}</select>부터<select className="field" aria-label="끝" value={z} onChange={(e) => { const v = Number(e.target.value); setZ(v); if (a > v) setA(v); }}>{options}</select>까지</div>
         <button className="btn btn-primary" onClick={() => { set(a, z); onClose(); }}>이 구간 연습하기</button>
         {named.length > 0 && <section><h3 className="mb-1">저장한 구간</h3><div className="flex flex-wrap gap-2">{named.map((m) => <button key={m.id} className="chip" onClick={() => { set(m.anchor.m ?? 0, m.anchor.to ?? m.anchor.m ?? 0); onClose(); }}>{m.kind === "weak" ? "취약 " : ""}{m.data.v !== "취약" ? m.data.v : ""} {label(m.anchor.m ?? 0)}~{label(m.anchor.to ?? 0)}{unit}</button>)}</div></section>}
+        {drill && <Link className="btn" to={`/drills?kind=mine&score=${drill}&from=${a}&to=${z}`}>이 구간으로 읽기 문제 풀기</Link>}
         {piece?.sections.length ? <p className="text-sm text-muted">이 곡의 구성: {piece.sections.map((s) => s.title).join(", ")}</p> : null}
       </div>
     </Modal>
   );
 }
 
-function ViewModal({ onClose, jeonggan, hangul, setHangul }: { onClose: () => void; jeonggan: boolean; hangul: boolean; setHangul: (v: boolean) => void }) {
+function ViewModal({ onClose, parts, solo, jeonggan, hangul, setHangul }: { onClose: () => void; parts: number; solo: boolean; jeonggan: boolean; hangul: boolean; setHangul: (v: boolean) => void }) {
   const pf = usePrefs();
   return (
     <Modal title="악보 보기" onClose={onClose}>
@@ -486,6 +534,8 @@ function ViewModal({ onClose, jeonggan, hangul, setHangul }: { onClose: () => vo
         <Chips label="보기 묶음" options={Object.entries(presets).map(([k, v]) => [k, v.name] as const)} value={pf.preset} onChange={(k) => setPrefs({ preset: k, ...(k === "memory" ? {} : { show: presets[k].show }) })} />
         {pf.preset === "memory" && <p className="text-sm text-muted">연습 구간의 악보를 가립니다. 가린 마디를 누르면 잠깐 보입니다.</p>}
         <div className="grid grid-cols-2">{(Object.keys(showNames) as Show[]).filter((s) => !jeonggan || s === "solfege").map((s) => <Check key={s} label={showNames[s]} on={pf.show.includes(s)} onChange={(v) => setPrefs({ show: v ? [...pf.show, s] : pf.show.filter((x) => x !== s) })} />)}</div>
+        {!jeonggan && <Check label="노랫말" hint="끄면 노랫말만 숨기고, 노랫말 줄에 적힌 운지 표시는 그대로 둡니다" on={pf.lyrics !== false} onChange={(lyrics) => setPrefs({ lyrics })} />}
+        {parts > 1 && <Check label="내 파트만 보기" hint="반주는 보이지 않아도 소리는 그대로 납니다" on={solo} onChange={(v) => setPrefs({ solo: v })} />}
         {jeonggan && <Check label="율명을 한글로 보기" on={hangul} onChange={setHangul} />}
         <Stepper label="악보 크기" value={Math.round(pf.zoom * 100)} min={50} max={250} step={10} unit="%" onChange={(v) => setPrefs({ zoom: v / 100 })} />
         <Check label="연주 위치를 따라 악보 넘기기" on={pf.follow} onChange={(follow) => setPrefs({ follow })} />
@@ -514,7 +564,7 @@ function SingleNotes({ line, view, b, onLeave }: { line: Timeline; view: React.R
     if (hold.current >= pf.hold * 1000) next();
   }, [b.live]);
   return (
-    <div className="fixed inset-x-3 bottom-20 z-20 mx-auto max-w-lg phone:bottom-[calc(92px+env(safe-area-inset-bottom))] rounded-2xl border border-line bg-white p-4 shadow-xl" role="dialog" aria-label="한 음씩 연습">
+    <div className="fixed inset-x-3 bottom-20 z-20 mx-auto max-w-lg phone:bottom-[calc(92px+env(safe-area-inset-bottom))] rounded-2xl border border-line bg-panel p-4 shadow-xl" role="dialog" aria-label="한 음씩 연습">
       <div className="mb-2 flex items-center justify-between"><span className="font-semibold">{i + 1}/{notes.length}번째 음</span><button className="btn btn-small" onClick={onLeave}>그만하기</button></div>
       <PitchMeter hz={hz} cents={b.mic.active ? cents : null} midi={n.midi} tolerance={pf.tolerance} label={`${noteName(n.midi)} ${nameOf(n.midi, "yul", pf.hwang)}`} />
       {b.mic.active && <div className="mt-2 h-2 overflow-hidden rounded-full bg-tint"><div className="h-full bg-blue" style={{ width: `${done * 100}%` }} /></div>}

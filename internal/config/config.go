@@ -29,6 +29,9 @@ type Config struct {
 	MaxReads     int
 	FFprobePath  string
 
+	ScoresRoot   string // 악보를 찾을 NAS 폴더. 비우면 강의 NAS 에서 찾는다. 읽기 전용이다
+	ScoresSource string
+
 	FilesDir    string // 개인 악보와 녹음. 강의 NAS 와 다른 쓰기 가능한 곳
 	FilesSource string // 적으면 이 마운트일 때만 읽고 쓴다
 	FilesQuota  int64
@@ -79,6 +82,10 @@ func FromEnv(get func(string) string) (*Config, error) {
 		return nil, errors.New("NAS_MAX_READS 는 1~16 이어야 합니다")
 	}
 	c.MaxReads = n
+	c.ScoresRoot, c.ScoresSource = str("SCORES_ROOT", ""), str("SCORES_EXPECT_SOURCE", "")
+	if (c.ScoresRoot == "") != (c.ScoresSource == "") {
+		return nil, errors.New("SCORES_ROOT 와 SCORES_EXPECT_SOURCE 는 함께 적어야 합니다")
+	}
 	c.FilesDir = str("FILES_DIR", filepath.Join(c.DataDir, "files"))
 	c.FilesSource = str("FILES_EXPECT_SOURCE", "")
 	gb, err := strconv.Atoi(str("FILES_QUOTA_GB", "10"))
@@ -118,7 +125,7 @@ func FromEnv(get func(string) string) (*Config, error) {
 	if c.SessionSecret != "" && len(c.SessionSecret) < 32 {
 		return nil, errors.New("SESSION_SECRET 은 32자 이상이어야 합니다")
 	}
-	if c.MediaSource == LocalSource && !local {
+	if (c.MediaSource == LocalSource || c.ScoresSource == LocalSource) && !local {
 		return nil, errors.New("MEDIA_EXPECT_SOURCE=local 은 PUBLIC_ORIGIN 이 localhost 일 때만 쓸 수 있습니다")
 	}
 	return c, nil

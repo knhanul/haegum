@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/knhanul/haegum/internal/auth"
+	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/library"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/store"
@@ -36,9 +37,10 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	on("GET /auth/me", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		sess := auth.From(r.Context())
-		return ok(w, map[string]any{"nickname": sess.Nickname, "csrf_token": sess.CSRF, "expires_at": sess.ExpiresAt}, nil)
+		return ok(w, map[string]any{"nickname": sess.Nickname, "user_key": files.Sum([]byte("offline:" + uid))[:24], "csrf_token": sess.CSRF, "expires_at": sess.ExpiresAt}, nil)
 	})
 	on("POST /auth/logout", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		s.links.DropLogin(auth.From(r.Context()).Key())
 		to, err := s.auth.Logout(w, r, auth.From(r.Context()))
 		return ok(w, map[string]string{"redirect": to}, err)
 	})
@@ -276,12 +278,15 @@ func (s *Server) routes(m *http.ServeMux) {
 	})
 
 	s.practiceRoutes(on)
+	s.workshopRoutes(on)
+	s.linkRoutes(on)
 
 	m.HandleFunc("/api/", h(func(w http.ResponseWriter, r *http.Request, uid string) error { return store.ErrNotFound }))
 	m.HandleFunc("/assets/", s.static)
 	m.HandleFunc("/pdfjs/", s.static)
 	m.HandleFunc("/audio/", s.static)
 	m.HandleFunc("/worklets/", s.static)
+	m.HandleFunc("GET /offline.json", s.static) // 인터넷 없이 볼 때 필요한 앱 파일 목록
 	m.HandleFunc("/", s.app)
 }
 

@@ -7,7 +7,7 @@ const { execFileSync } = require("node:child_process");
 module.exports = async ({ step, open, login, call, shot, until, sleep, origin, root, tmp, assert, browser, spawnTool }) => {
   const p = await open({ viewport: { width: 1366, height: 768 } });
   await login(p);
-  await p.locator("header nav").waitFor();
+  await p.locator("main").waitFor();
   const get = async (url, who = p) => (await call(who, "/api/v1" + url)).body;
   const send = (who, method, url, data) => who.evaluate(async ([method, url, data]) => { const me = await (await fetch("/api/v1/auth/me")).json(); const r = await fetch("/api/v1" + url, { method, headers: { "content-type": "application/json", "x-csrf-token": me.csrf_token }, body: JSON.stringify(data ?? {}) }); return { status: r.status, body: await r.json().catch(() => null) }; }, [method, url, data]);
   const btn = (name) => p.getByRole("button", { name, exact: true });
@@ -92,7 +92,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
   await step("다른 관리자는 내 악보와 파일을 볼 수도 고칠 수도 없음", async () => {
     const o = await open({ viewport: { width: 1000, height: 700 } });
     await login(o, "#admin");
-    await o.locator("header nav").waitFor();
+    await o.locator("main").waitFor();
     const file = fromPhoto.files[0].file_id;
     for (const u of [`/files/${file}/content`, `/scores/${fromPhoto.id}`, `/pieces/${fromPhoto.piece_id}`]) assert.equal((await call(o, "/api/v1" + u)).status, 404, u);
     assert(!(await get("/pieces", o)).some((x) => /시험곡/.test(x.title)), "목록에도 없어야 함");
@@ -159,6 +159,16 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await p.locator(".sheet-svg g.note").first().waitFor({ timeout: 15000 });
     await sleep(800);
     await shot(p, "65-review");
+    // 사람이 한 음을 고치고, 들어 보고, 새 판으로 저장한다
+    const before = await result(fromPdf.id);
+    await p.locator(".sheet-svg g.note .notehead").nth(3).click();
+    await btn("한 칸 위").click();
+    await btn("이 마디 듣기").click();
+    await sleep(600);
+    await btn("저장").click();
+    await p.getByText("2판으로 저장했습니다").waitFor();
+    const s2 = await get(`/scores/${fromPdf.id}`), fixed = music(await (await p.context().request.get(`${origin}/api/v1/versions/${s2.version_id}/xml`)).text());
+    assert.equal(fixed.filter((n, i) => n !== before[i]).length, 1, "고친 음 하나만 달라짐");
     await p.goto(`${origin}/practice/${fromPdf.id}`);
     await p.locator(".sheet-svg g.note").first().waitFor({ timeout: 15000 });
     await shot(p, "66-converted-practice");

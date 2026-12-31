@@ -16,7 +16,7 @@ export interface Measure {
 }
 export type Mark = "segno" | "coda" | "tocoda" | "fine" | "dacapo" | "dalsegno";
 export interface Issue { measure: number; kind: "short" | "long" | "accidental" | "octave" | "repeat" | "symbol"; text: string }
-export interface Score { doc: Document; title: string; composer: string; parts: { id: string; name: string }[]; measures: Measure[]; notes: Note[]; tempoGiven: boolean; issues: Issue[] }
+export interface Score { doc: Document; title: string; composer: string; parts: { id: string; name: string; program: number | null }[]; measures: Measure[]; notes: Note[]; tempoGiven: boolean; issues: Issue[] }
 
 const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const DEFAULT_TEMPO = 80;
@@ -41,9 +41,9 @@ export const serialize = (doc: Document) => {
 export function readScore(src: string | Document): Score {
   const doc = typeof src === "string" ? parseXml(src) : src;
   const root = doc.documentElement;
-  const names = new Map(kids(kid(root, "part-list") ?? root, "score-part").map((p) => [p.getAttribute("id") ?? "", text(p, "part-name")]));
+  const names = new Map(kids(kid(root, "part-list") ?? root, "score-part").map((p) => [p.getAttribute("id") ?? "", text(p, "part-name")])), programs = new Map(kids(kid(root, "part-list") ?? root, "score-part").map((p) => [p.getAttribute("id") ?? "", num(kid(p, "midi-instrument"), "midi-program", 0) - 1]));
   const partEls = kids(root, "part");
-  const parts = partEls.map((p, i) => ({ id: p.getAttribute("id") ?? `P${i + 1}`, name: names.get(p.getAttribute("id") ?? "") || `파트 ${i + 1}` }));
+  const parts = partEls.map((p, i) => ({ id: p.getAttribute("id") ?? `P${i + 1}`, name: names.get(p.getAttribute("id") ?? "") || `파트 ${i + 1}`, program: ((v) => (v !== undefined && v >= 0 ? v : null))(programs.get(p.getAttribute("id") ?? "")) }));
   const measures: Measure[] = [];
   const notes: Note[] = [];
   const issues: Issue[] = [];

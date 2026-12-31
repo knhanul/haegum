@@ -76,8 +76,8 @@ export default function ConvertPage() {
     <Page title="연주용으로 변환" actions={s && <Link className="btn btn-small" to={`/pieces/${s.piece_id}`}>{s.piece_title}</Link>}>
       {(score.error || error) && <Failed message={score.error || error} />}
       {!s && !score.error && <Loading />}
-      {s?.notation === "jeonggan" && <p className="notice">정간보는 자동으로 읽지 않습니다. <Link className="font-semibold underline" to={`/pieces/${s.piece_id}#jeonggan`}>정간보 편집기</Link>에서 직접 옮겨 주세요.</p>}
-      {st && !st.online && <p className="mb-4 rounded-xl bg-[#fff0d0] px-4 py-3 text-[#7a4d00]" role="status">{st.enabled ? "변환기가 지금 쉬고 있습니다. 맡겨 두면 켜졌을 때 차례로 읽습니다. 그동안 메트로놈으로 연습할 수 있습니다." : "이 서버에는 변환기가 아직 연결되지 않았습니다. MusicXML 파일이 있으면 악보 등록에서 바로 연주용으로 쓸 수 있습니다."}</p>}
+      {s?.notation === "jeonggan" && <p className="notice">정간보는 자동으로 읽지 않습니다. <Link className="font-semibold underline" to={`/arrange?piece=${s.piece_id}#jeonggan`}>정간보 편집기</Link>에서 직접 옮겨 주세요.</p>}
+      {st && !st.online && <p className="mb-4 rounded-xl bg-warn-soft px-4 py-3 text-warn" role="status">{st.enabled ? "변환기가 지금 쉬고 있습니다. 맡겨 두면 켜졌을 때 차례로 읽습니다. 그동안 메트로놈으로 연습할 수 있습니다." : "이 서버에는 변환기가 아직 연결되지 않았습니다. MusicXML 파일이 있으면 악보 등록에서 바로 연주용으로 쓸 수 있습니다."}</p>}
       {job && (
         <section className="card" aria-live="polite">
           <h2 className="text-xl">{jobText[job.state]}</h2>
