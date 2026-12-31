@@ -4,11 +4,11 @@ import { api, get, uuid } from "./api";
 /** PC 와 휴대폰을 잇는다. PC 가 기준이고, 휴대폰은 명령과 측정값만 보낸다. 다시 붙으면 지난 명령을 되풀이하지 않고 지금 상태만 받는다. */
 export interface Room { id: string; name: string; host: boolean; phones: number; online: boolean; code?: string; expires_at?: number }
 export interface Stand {
-  page: "practice" | "other"; title: string; piece_id: string | null; score_id: string | null; version_id: string | null; label: string; from: number; to: number;
+  page: "practice" | "stand" | "other"; title: string; piece_id: string | null; score_id: string | null; version_id: string | null; label: string; from: number; to: number;
   bpm: number; base: number; playing: "idle" | "playing" | "paused"; mode: string; rounds: number; round: number; measure: number; click: boolean; recording: boolean; last?: number; accomp?: number | null; melody?: boolean; // 끝 마디 번호, 반주 크기(반주가 없으면 null), 선율을 함께 울리는지
   sec: number; rate: number; // 지금 악보 시각과 흐르는 빠르기. 받은 쪽은 서버 시계로 이어서 센다
 }
-export type Command = { do: "play" | "pause" | "stop" | "prev" | "next" | "bpm" | "repeat" | "click" | "record" | "volume" | "melody" | "range"; v?: number | string | [number, number] };
+export type Command = { do: "play" | "pause" | "stop" | "prev" | "next" | "bpm" | "repeat" | "click" | "record" | "volume" | "melody" | "range" | "page"; v?: number | string | [number, number] };
 export interface PitchMsg { midi: number; cents: number | null; hz: number; sec: number | null; timing: boolean }
 export interface View { room: Room | null; state: "off" | "joining" | "on" | "retry" | "gone"; online: boolean; phones: number; stand: Stand | null; round: number; at: number; rtt: number; good: boolean; nack: string; pitch: PitchMsg | null }
 

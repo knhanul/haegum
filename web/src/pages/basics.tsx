@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { leaveStage, now, takeStage, wake } from "../audio/engine";
 import { micText, useMic } from "../audio/mic";
 import { drone, loadPiano, piano } from "../audio/sounds";
@@ -10,6 +10,7 @@ import { Check, Chips, Failed, Icon, Level, Page, Stepper } from "../components/
 import { usePhone } from "../lib/phone";
 import { api, useGet } from "../lib/api";
 import { useKeys, useWakeLock } from "../lib/keys";
+import { toolPath } from "../lib/menu";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import type { Doc } from "../lib/types";
 import { defaultRoot, fingerings, scales, sequence, tunings, type Scale, type Way } from "../music/haegum";
@@ -22,24 +23,25 @@ import { useLog } from "../practice/log";
 import { useTransport } from "../practice/use-transport";
 import { JangdanRow } from "./practice";
 
-const tabs = [["tune", "조율"], ["bow", "운궁"], ["scale", "운지와 음계"], ["ear", "청음"], ["metronome", "메트로놈"], ["piano", "피아노 기준음"], ["jangdan", "장단"]] as const;
-type Tab = (typeof tabs)[number][0];
-/** 휴대전화 첫 화면에 보이는 도구. 홈의 바로 연습도 같은 목록을 쓴다 */
-export const tools: [Tab, string, string][] = [["tune", "조율", "두 줄을 맞춥니다"], ["bow", "운궁", "활을 고르게 씁니다"], ["scale", "운지와 음계", "짚는 자리와 음정"], ["ear", "청음", "듣고 따라 켭니다"], ["metronome", "메트로놈", "박자와 빠르기"], ["piano", "기준음", "피아노와 지속음"], ["jangdan", "장단", "장구 장단을 듣습니다"]];
-export default function BasicsPage() {
-  const phone = usePhone(), [params, setParams] = useSearchParams(), tab = (tabs.some(([k]) => k === params.get("tab")) ? params.get("tab") : "tune") as Tab;
+const names = { tune: "조율", metronome: "메트로놈", piano: "피아노 기준음", ear: "청음", bow: "운궁", scale: "운지와 음계", jangdan: "장단" } as const;
+type Tab = keyof typeof names;
+type Group = "tune" | "basics" | "jangdan";
+/** 악기와 상관없는 도구, 해금을 익히는 연습, 장단을 화면마다 나눈다 */
+const groups: Record<Group, { title: string; tabs: Tab[]; back: string }> = { tune: { title: "조율·메트로놈", tabs: ["tune", "metronome", "piano", "ear"], back: "/more" }, basics: { title: "기초연습", tabs: ["bow", "scale"], back: "/instrument" }, jangdan: { title: "장단", tabs: ["jangdan"], back: "/instrument" } };
+const tips: Partial<Record<Tab, string>> = { tune: "두 줄을 맞춥니다", bow: "활을 고르게 씁니다", scale: "짚는 자리와 음정", ear: "듣고 따라 켭니다", metronome: "박자와 빠르기", piano: "피아노와 지속음" };
+export default function BasicsPage({ group }: { group: Group }) {
+  const phone = usePhone(), [params, setParams] = useSearchParams(), g = groups[group], want = params.get("tab") as Tab | null, tab = want && g.tabs.includes(want) ? want : g.tabs[0];
+  if (want && want in names && !g.tabs.includes(want)) return <Navigate replace to={toolPath(want)} />; // 옛 주소
   const tool = <>{tab === "tune" && <Tuning />}{tab === "bow" && <BowTrainer />}{tab === "scale" && <ScaleTrainer />}{tab === "ear" && <EarTrainer />}{tab === "metronome" && <MetronomeTool />}{tab === "piano" && <PianoTool />}{tab === "jangdan" && <JangdanTool />}</>;
-  if (phone && !params.get("tab")) return (
-    <Page title="기초연습">
-      <ul className="grid gap-2">{tools.map(([k, n, tip]) => <li key={k}><Link className="flex min-h-[68px] items-center gap-4 rounded-2xl bg-tint px-4 active:bg-blue-soft" to={`/basics?tab=${k}`}><span className="text-blue-dark"><Icon name={k} size={28} /></span><span className="flex-1"><b className="block text-lg leading-tight">{n}</b><span className="text-sm text-muted">{tip}</span></span><span className="text-muted"><Icon name="right" size={18} /></span></Link></li>)}<li><Link className="flex min-h-[68px] items-center gap-4 rounded-2xl bg-tint px-4 active:bg-blue-soft" to="/drills"><span className="text-blue-dark"><Icon name="drill" size={28} /></span><span className="flex-1"><b className="block text-lg leading-tight">악보 읽기 문제</b><span className="text-sm text-muted">음, 리듬, 도약을 문제로 익힙니다</span></span><span className="text-muted"><Icon name="right" size={20} /></span></Link></li></ul>
-    </Page>
-  );
-  if (phone) return <Page title={tabs.find(([k]) => k === tab)![1]} back="/basics">{tool}</Page>;
+  const row = (to: string, icon: Parameters<typeof Icon>[0]["name"], n: string, tip?: string) => <li key={to}><Link className="flex min-h-[72px] items-center gap-4 border-b border-line active:bg-tint" to={to}><span className="text-blue-dark"><Icon name={icon} size={28} /></span><span className="flex-1"><b className="block text-lg leading-tight">{n}</b><span className="text-sm text-muted">{tip}</span></span><span className="text-muted"><Icon name="right" size={18} /></span></Link></li>;
+  if (phone && !want && g.tabs.length > 1) return <Page title={g.title} back={g.back}><ul>{g.tabs.map((k) => row(toolPath(k), k, names[k], tips[k]))}{group === "basics" && row("/drills", "drill", "악보 읽기 문제", "음, 리듬, 도약을 문제로 익힙니다")}</ul></Page>;
+  if (phone) return <Page title={names[tab]} back={g.tabs.length > 1 ? `/${group}` : g.back}>{tool}</Page>;
   return (
-    <Page title="기초연습">
-      <div className="mb-6 flex gap-2 overflow-x-auto pb-1" role="tablist" ref={(e) => { const a = e?.querySelector<HTMLElement>("[aria-selected=true]"); if (e && a) e.scrollLeft = a.offsetLeft - e.offsetLeft - 40; }}>{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams((p) => { p.set("tab", k); return p; }, { replace: true })}>{n}</button>)}</div>
-      {tool}
-    </Page>
+    <main className="desk">
+      <header className="desk-bar"><h1>{g.title}</h1></header>
+      {g.tabs.length > 1 && <div className="tabs" role="tablist" aria-label={g.title}>{g.tabs.map((k) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setParams((p) => { p.set("tab", k); return p; }, { replace: true })}>{names[k]}</button>)}{group === "basics" && <Link to="/drills">악보 읽기 문제</Link>}</div>}
+      <div className="desk-body"><div className="desk-page">{tool}</div></div>
+    </main>
   );
 }
 

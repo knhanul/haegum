@@ -6,7 +6,7 @@ import type { Show } from "../lib/prefs";
 import type { Annotation } from "../lib/types";
 import { Failed, Loading } from "./ui";
 
-export interface SheetHandle { light: (ids: string[], measure: number) => void; reveal: (measure: number) => void }
+export interface SheetHandle { light: (ids: string[], measure: number) => void; reveal: (measure: number) => void; turn?: (d: 1 | -1) => void }
 interface Props {
   xml: string; score: Score; zoom: number; show: Show[]; marks: Annotation[]; hwang: number; follow: boolean;
   range?: { from: number; to: number } | null; hide?: { from: number; to: number } | null; selected?: string[]; flagged?: number[]; preserve?: boolean; over?: Map<string, Over>; flow?: boolean; onHold?: (id: string) => void; // flow: 줄을 바꾸지 않고 옆으로 잇는다
@@ -95,6 +95,7 @@ export function Sheet(p: Props) {
   }, [view]);
   useImperativeHandle(p.ref, () => ({
     light: (ids, m) => { const moved = m !== lit.current.m; lit.current = { ids, m }; paint(); if (moved && m >= 0 && p.follow) scrollTo(m); },
+    turn: (d) => { const e = box.current; if (e) e.scrollBy(view?.flow ? { left: d * e.clientWidth * 0.8, behavior: "smooth" } : { top: d * e.clientHeight * 0.85, behavior: "smooth" }); },
     reveal: (m) => { setPeek(m); setTimeout(() => setPeek(null), 2500); },
   }));
 
@@ -102,7 +103,7 @@ export function Sheet(p: Props) {
   if (error) return <div className="p-4"><Failed message={error} retry={() => { setError(""); setTries((n) => n + 1); }} /></div>;
   // 세로 스크롤바 자리는 늘 비워 둔다. 생겼다 없어지면 폭이 바뀌어 악보를 끝없이 다시 그린다
   return (
-    <div ref={box} className="score-scroll relative h-full overflow-x-auto overflow-y-scroll bg-panel" data-testid="sheet" tabIndex={0} aria-label="악보" style={{ "--rows": rows } as React.CSSProperties}>
+    <div ref={box} className={`score-scroll relative h-full overflow-x-auto overflow-y-scroll bg-panel ${p.over?.size ? "pt-6" : ""}`} data-testid="sheet" tabIndex={0} aria-label="악보" style={{ "--rows": rows } as React.CSSProperties}>
       {!view && <div className="p-4"><Loading what="악보를 그리는 중입니다" /></div>}
       {view && Array.from({ length: view.pages }, (_, i) => (
         <SheetPage key={`${view.key}-${i}`} n={i + 1} ratio={view.ratio} flow={view.flow ? scale / 100 : 0} root={box} load={() => v.call({ op: "page", page: i + 1 })} onReady={paint} p={p} peek={peek} byNote={byNote}

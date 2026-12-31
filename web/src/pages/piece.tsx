@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { editionName } from "../components/page-sheet";
 import { Exporter, KeepOffline, Origins, PartsEditor } from "../components/score-tools";
 import { Dock } from "../components/tool";
+import { howNames } from "../music/arrange";
 import { usePhone } from "../lib/phone";
 import { Check, Chips, Confirm, Failed, Icon, Loading, Modal, Page, Star, Stepper } from "../components/ui";
 import { api, csrfToken, errorOf, get, getText, useGet } from "../lib/api";
@@ -134,7 +135,7 @@ function ScoreModal({ s, piece, takes, onClose, reload, onTrash }: { s: Score; p
     <Modal title={s.title || editionName(s.edition)} onClose={onClose}>
       <div className="grid gap-5">
         {err && <Failed message={err} />}{msg && <p className="notice" role="status">{msg}</p>}
-        {phone && <div className="grid grid-cols-2 gap-2">{s.version_id ? <Link className="btn" to={`/edit/${s.id}`}>{s.reviewed ? "교정하기" : "검토하기"}</Link> : s.notation === "staff" && (s.format === "pdf" || s.format === "image") && <Link className="btn" to={`/convert/${s.id}`}>연주용으로 변환</Link>}<Link className="btn btn-primary" to={`/practice/${s.id}`}>연습하기</Link>{s.version_id && <Link className="btn" to={`/arrange/${s.id}`}>첼로판과 비교</Link>}<Link className="btn" to={`/stand/${s.id}`}>보면대</Link></div>}
+        {phone && <div className="grid grid-cols-2 gap-2">{s.version_id ? <Link className="btn" to={`/edit/${s.id}`}>{s.reviewed ? "교정하기" : "검토하기"}</Link> : s.notation === "staff" && (s.format === "pdf" || s.format === "image") && <Link className="btn" to={`/convert/${s.id}`}>연주용으로 변환</Link>}<Link className="btn btn-primary" to={`/practice/${s.id}`}>연습하기</Link>{s.version_id && <Link className="btn" to={`/arrange/${s.id}`}>다른 악기로 편곡</Link>}<Link className="btn" to={`/stand/${s.id}`}>보면대</Link></div>}
         <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void run(() => api("PATCH", `/scores/${s.id}`, { title, edition }), "저장했습니다."); }}>
           <label className="grid gap-1 text-sm">이름<input className="field text-base" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
           <label className="grid gap-1 text-sm">판본<select className="field text-base" value={edition} onChange={(e) => setEdition(e.target.value)}>{["original", "plain", "fingered", "performance", "guide"].map((x) => <option key={x} value={x}>{editionName(x)}</option>)}</select></label>
@@ -147,6 +148,7 @@ function ScoreModal({ s, piece, takes, onClose, reload, onTrash }: { s: Score; p
         </section>
         {s.version_id && <Exporter s={s} name={name} />}
         {s.version_id && !s.shared && <PartsEditor s={s} onSaved={reload} />}
+        {"made" in s.arrange && !!s.arrange.made?.length && <section><h3 className="mb-1">편곡한 파트</h3><ul className="text-sm">{s.arrange.made.map((m) => <li key={m.part} className="flex justify-between gap-2 border-b border-line py-1.5"><span>{m.part}</span><span className={`badge ${m.how === "new" || m.how === "blank" ? "badge-warn" : ""}`}>{howNames[m.how]}</span></li>)}</ul></section>}
         <KeepOffline s={s} takes={takes} />
         <Origins s={s} />
         {(s.files.length > 0 || s.document_id) && <section><h3 className="mb-1">원본</h3><ul className="text-sm">

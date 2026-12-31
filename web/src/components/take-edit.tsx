@@ -8,7 +8,7 @@ import { melodyFirst } from "../music/arrange";
 import { readScore } from "../music/model";
 import { buildTimeline, type Timeline } from "../music/timeline";
 import type { Mark } from "../practice/align";
-import { Icon, Level } from "./ui";
+import { Icon, Level, Stepper } from "./ui";
 
 /** 녹음 다듬기. 원본 파일은 그대로 두고 값만 저장한다. 언제든 처음으로 돌아간다 */
 export function TakeEditor({ rec, buf, set }: { rec: Recording; buf: AudioBuffer; set: (r: Recording) => void }) {
@@ -44,6 +44,7 @@ export function TakeEditor({ rec, buf, set }: { rec: Recording; buf: AudioBuffer
       <Level label="잡음 줄이기" value={o.denoise} onChange={(v) => setE({ ...e, denoise: v })} />
       <Level label="울림" value={o.reverb} onChange={(v) => setE({ ...e, reverb: v })} />
       {notes.length > 0 && <Level label={bk?.parts?.length ? "반주 넣기" : "피아노 넣기"} value={o.backing} onChange={(v) => setE({ ...e, backing: v })} />}
+      {notes.length > 0 && o.backing > 0 && <Stepper label="반주 시작 맞추기" value={Math.round(o.shift * 1000)} min={-1500} max={1500} step={20} unit="ms" onChange={(v) => setE({ ...e, shift: v / 1000 })} />}
       {err && <p className="text-sm text-bad" role="alert">{err}</p>}
       <div className="flex flex-wrap gap-2"><button className="btn" onClick={() => void hear()} disabled={!!busy}><Icon name={at !== null ? "stop" : "play"} size={18} />{busy || (at !== null ? "멈추기" : "다듬은 소리 듣기")}</button><button className="btn btn-primary" disabled={same} onClick={() => void save(e)}>다듬은 값 저장</button><button className="btn" disabled={!!busy} onClick={() => void file()}>WAV로 내보내기</button><button className="btn" disabled={plain && same} onClick={() => void save({})}><Icon name="undo" size={18} />원본으로</button></div>
       <p className="text-sm text-muted">원본 녹음은 바꾸지 않습니다.</p>

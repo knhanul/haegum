@@ -6,7 +6,7 @@ import type { Facts } from "../lib/shop";
 import type { Piece, PracticeStats } from "../lib/types";
 import { quiet } from "../audio/mix";
 import { without } from "../music/arrange";
-import { rhythmQuestion, readQuestion, weighted } from "../music/drill";
+import { judgeTaps, tapQuestion, within, mineQuestion, rhythmQuestion, readQuestion, weighted } from "../music/drill";
 import { excerpt } from "../music/excerpt";
 import { readScore } from "../music/model";
 import { defaultPlan, roundBpm, roundsOf } from "./phase";
@@ -71,5 +71,20 @@ describe("녹음 편집과 제안", () => {
     expect(suggest([piece("a", "가")], stats, undefined, now)).toEqual([]);
     const l = suggest([piece("a", "가", { state: { last } as Piece["state"] }), piece("b", "나", { practicing: true, state: { last: { ...last, at: now - 9 * 86400_000 } } as Piece["state"] })], stats, undefined, now);
     expect(l.length).toBeGreaterThan(1); expect(l.every((t) => t.why && t.to)).toBe(true); expect(l.some((t) => t.why.includes("9일"))).toBe(true);
+  });
+});
+
+describe("리듬 따라치기와 내 악보 읽기", () => {
+  it("첫 음에 맞춰 견주고, 놓침과 남는 두드림을 센다", () => {
+    const want = tapQuestion()!.taps!;
+    expect(want[0]).toBe(0);
+    expect(judgeTaps([0, 0.5, 1], [3, 3.52, 3.97]).ok).toBe(true);
+    expect(judgeTaps([0, 0.5, 1], [3, 3.97])).toMatchObject({ ok: false, extra: 0 });
+    expect(judgeTaps([0, 0.5, 1], [3, 3.5, 3.75, 4])).toMatchObject({ ok: false, extra: 1 });
+    expect(judgeTaps([0, 0.5, 1], []).ok).toBe(false);
+  });
+  it("고른 구간의 음만 묻는다", () => {
+    const mk = (m: number, midi: number) => ({ id: `${m}`, part: 0, measure: m, midi, at: 0, dur: 1, voice: "1", pitch: { step: "C", alter: 0, octave: 4 } }), s = { notes: [mk(0, 60), mk(1, 62), mk(2, 64)], measures: [0, 1, 2].map((index) => ({ index, fifths: 0 })) } as never;
+    for (let i = 0; i < 10; i++) { const q = mineQuestion(within(s, 1, 1), { version: "v", score: "s", title: "t" }, (m) => ["도", "레", "미"][(m - 60) / 2], {})!; expect(q.source!.measure).toBe(1); expect(q.options[q.answer].label).toBe("레"); }
   });
 });

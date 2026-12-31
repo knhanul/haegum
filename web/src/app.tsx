@@ -32,6 +32,8 @@ const RecordingView = lazy(() => import("./pages/recording"));
 const Import = lazy(() => import("./pages/import"));
 const Dictionary = lazy(() => import("./pages/dictionary"));
 const Arrange = lazy(() => import("./pages/arrange"));
+const ArrangeHome = lazy(() => import("./pages/arrange-home"));
+const InstrumentView = lazy(() => import("./pages/instrument"));
 const Stand = lazy(() => import("./pages/stand"));
 const Setlists = lazy(() => import("./pages/setlists"));
 const LinkView = lazy(() => import("./pages/link"));
@@ -118,6 +120,8 @@ export function App() {
             <Route path="/convert/:id" element={<Convert />} />
             <Route path="/import" element={<Import />} />
             <Route path="/dictionary" element={<Dictionary />} />
+            <Route path="/arrange" element={<ArrangeHome />} />
+            <Route path="/instrument" element={<InstrumentView />} />
             <Route path="/arrange/:id" element={<Arrange />} />
             <Route path="/setlists" element={<Setlists />} />
             <Route path="/link" element={<LinkView />} />
@@ -131,7 +135,9 @@ export function App() {
             <Route path="/lessons" element={<Lessons />} />
             <Route path="/videos" element={<Videos />} />
             <Route path="/scores" element={<Library />} />
-            <Route path="/basics" element={<Basics />} />
+            <Route path="/basics" element={<Basics group="basics" />} />
+            <Route path="/tune" element={<Basics group="tune" />} />
+            <Route path="/jangdan" element={<Basics group="jangdan" />} />
             <Route path="/scores/new" element={<Upload />} />
             <Route path="/pieces/:id" element={<PieceView />} />
             <Route path="/recordings/:id" element={<RecordingView />} />

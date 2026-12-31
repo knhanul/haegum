@@ -9,7 +9,7 @@ let look = { theme: read<Theme>("haegum.theme", ["auto", "light", "dark"]), fram
 function paint() {
   const d = look.theme === "dark" || (look.theme === "auto" && dark.matches);
   document.documentElement.dataset.theme = d ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", d ? "#1d2524" : "#fbfcfc");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", d ? "#1a2130" : "#fbfcfc");
   // 화면 틀을 고정하면 이 기기의 화면 폭을 그 틀의 폭으로 본다. 손가락으로 쓰는 기기에서만 듣는다
   const w = look.frame === "pc" ? "1280" : look.frame === "tablet" ? "834" : look.frame === "phone" ? "400" : "device-width";
   document.querySelector('meta[name="viewport"]')?.setAttribute("content", `width=${w}, ${look.frame === "auto" ? "initial-scale=1, " : ""}viewport-fit=cover, interactive-widget=resizes-content`);

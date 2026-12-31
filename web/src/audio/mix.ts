@@ -26,7 +26,7 @@ function room(c: BaseAudioContext): AudioBuffer {
   for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let last = 0; for (let i = 0; i < len; i++) { last = last * 0.6 + (Math.random() * 2 - 1) * 0.4; d[i] = last * (1 - i / len) ** 3; } }
   return b;
 }
-export const editOf = (e: TakeEdit, dur: number) => ({ from: Math.min(dur, Math.max(0, e.from ?? 0)), to: Math.min(dur, e.to ?? dur), gain: e.gain ?? 1, reverb: e.reverb ?? 0, denoise: e.denoise ?? 0, backing: e.backing ?? 0 });
+export const editOf = (e: TakeEdit, dur: number) => ({ from: Math.min(dur, Math.max(0, e.from ?? 0)), to: Math.min(dur, e.to ?? dur), gain: e.gain ?? 1, reverb: e.reverb ?? 0, denoise: e.denoise ?? 0, backing: e.backing ?? 0, shift: e.shift ?? 0 });
 /** 원본은 그대로 두고 고른 값으로 새 소리를 만든다. 미리 듣기와 파일 저장이 같은 결과를 쓴다 */
 export async function mix(src: AudioBuffer, edit: TakeEdit, notes: { t: number; d: number; midi: number }[]): Promise<AudioBuffer> {
   const o = editOf(edit, src.duration), len = Math.max(0.1, o.to - o.from), rate = src.sampleRate, c = new OfflineAudioContext(2, Math.ceil((len + (o.reverb ? 1.2 : 0.05)) * rate), rate);
@@ -39,7 +39,7 @@ export async function mix(src: AudioBuffer, edit: TakeEdit, notes: { t: number; 
   if (o.backing > 0 && notes.length) {
     await loadPiano(notes.map((n) => n.midi));
     const bg = new GainNode(c, { gain: o.backing * 0.7 }); bg.connect(limit);
-    for (const n of notes) { const p = pianoBuffer(n.midi), t = n.t - o.from; if (!p || t < 0 || t >= len) continue; const v = new GainNode(c, { gain: 1 }), a = new AudioBufferSourceNode(c, { buffer: p.buffer, playbackRate: p.rate }), end = Math.min(len, t + n.d); v.gain.setValueAtTime(1, end); v.gain.linearRampToValueAtTime(0, end + 0.1); a.connect(v).connect(bg); a.start(t); a.stop(end + 0.12); }
+    for (const n of notes) { const p = pianoBuffer(n.midi), t = n.t + o.shift - o.from; if (!p || t < 0 || t >= len) continue; const v = new GainNode(c, { gain: 1 }), a = new AudioBufferSourceNode(c, { buffer: p.buffer, playbackRate: p.rate }), end = Math.min(len, t + n.d); v.gain.setValueAtTime(1, end); v.gain.linearRampToValueAtTime(0, end + 0.1); a.connect(v).connect(bg); a.start(t); a.stop(end + 0.12); }
   }
   return c.startRendering();
 }

@@ -18,18 +18,23 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
   await step("휴대전화: 아래 메뉴로 다니고, 뒤로 가면 앞 화면", async () => {
     await go("/");
     await shot(p, "80-home-first");
-    for (const [t, h] of [["연습", "기초연습"], ["악보", "악보"], ["녹음", "녹음"], ["더보기", "더보기"]]) { await tab(t).tap(); await title(h); assert.equal(await tab(t).getAttribute("aria-current"), "page"); }
-    await tab("연습").tap();
+    for (const [t, h] of [["악보", "악보"], ["녹음", "녹음"], ["해금", "해금"], ["더보기", "더보기"]]) { await tab(t).tap(); await title(h); assert.equal(await tab(t).getAttribute("aria-current"), "page"); }
     await p.getByRole("link", { name: /조율/ }).tap();
+    await title("조율·메트로놈");
+    await p.getByRole("link", { name: /^조율/ }).tap();
     await title("조율");
     await sleep(200);
     await shot(p, "81-tune");
     await btn("뒤로").tap();
+    await title("조율·메트로놈");
+    await tab("해금").tap();
+    await p.getByRole("link", { name: /기초연습/ }).tap();
     await title("기초연습");
+    await p.getByRole("link", { name: /운궁/ }).waitFor();
     await shot(p, "82-basics");
     await go("/basics?tab=tune"); // 주소로 바로 열어도 돌아갈 곳이 있다
     await btn("뒤로").tap();
-    await until(() => p.url().endsWith("/basics") || p.url().endsWith("/"), "뒤로");
+    await until(() => p.url().endsWith("/tune") || p.url().endsWith("/"), "뒤로");
   });
 
   await step("휴대전화: 도구의 시작 단추는 엄지 자리에, 설정은 아래에서 올라옴", async () => {
@@ -218,7 +223,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     const bad = [];
     for (const [w, h] of (process.env.SIZES ? JSON.parse(process.env.SIZES) : [[390, 844], [360, 640], [320, 568], [844, 390]])) {
       await p.setViewportSize({ width: w, height: h });
-      for (const u of ["/", "/basics", ...["tune", "bow", "scale", "ear", "metronome", "piano", "jangdan"].map((t) => `/basics?tab=${t}`), "/scores", `/pieces/${piece}`, `/practice/${score}`, "/lessons", `/learn/${lesson.id}`, "/journal", "/settings", "/settings?tab=sound", "/settings?tab=library", "/videos", "/more", "/record", "/capture", "/drills", "/import", "/dictionary", "/setlists", "/link", "/offline", `/arrange/${score}`]) {
+      for (const u of ["/", "/instrument", "/tune", "/basics", "/arrange", ...["tune", "bow", "scale", "ear", "metronome", "piano", "jangdan"].map((t) => `/basics?tab=${t}`), "/scores", `/pieces/${piece}`, `/practice/${score}`, "/lessons", `/learn/${lesson.id}`, "/journal", "/settings", "/settings?tab=sound", "/settings?tab=library", "/videos", "/more", "/record", "/capture", "/drills", "/import", "/dictionary", "/setlists", "/link", "/offline", `/arrange/${score}`]) {
         await go(u);
         await sleep(/learn|practice/.test(u) ? 900 : 150);
         const r = await p.evaluate((w) => ({

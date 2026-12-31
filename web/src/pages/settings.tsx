@@ -4,7 +4,8 @@ import { api, get, useGet } from "../lib/api";
 import { bytes, clock, plain, when } from "../lib/format";
 import type { AdminFile, Course, Lesson, LessonDocument, ScanItem, ScanRun, StorageStatus, Suggestion } from "../lib/types";
 import { usePhone } from "../lib/phone";
-import { Chips, Failed, Icon, Loading, Page } from "../components/ui";
+import { pendingTakes } from "../audio/recorder";
+import { Chips, Confirm, Failed, Icon, Loading, Page } from "../components/ui";
 import { lessonLabel } from "../components/lesson-row";
 import { useSession } from "../app";
 import { ConverterSettings, HaegumSettings, KeySettings, SoundSettings, Trash } from "./settings-practice";
@@ -17,6 +18,7 @@ const tabs = [["look", "화면"], ["sound", "소리와 마이크"], ["haegum", "
 export function SettingsPage() {
   const { me, settings, saveSettings, logout } = useSession();
   const [params, setParams] = useSearchParams();
+  const [keep, setKeep] = useState(0); // 로그아웃 앞에 알려 줄, 아직 올리지 못한 녹음 수
   const [version, setVersion] = useState(0); // 스캔이나 편집 뒤에 아래 목록을 다시 읽는다
   const changed = () => setVersion((v) => v + 1);
   const tab = params.get("lesson") ? "library" : tabs.some(([k]) => k === params.get("tab")) ? params.get("tab")! : "look";
@@ -46,7 +48,8 @@ export function SettingsPage() {
             </select>
           </label>
           <p className="mt-5 text-muted">{me.nickname ? `${me.nickname} 님으로 로그인했습니다.` : "누니 ID로 로그인했습니다."} {when(me.expires_at)}에 다시 로그인해야 합니다.</p>
-          <button className="btn mt-3" onClick={logout}>로그아웃</button>
+          <button className="btn mt-3" onClick={() => void pendingTakes().then((l) => (l.length ? setKeep(l.length) : logout()))}>로그아웃</button>
+          {keep > 0 && <Confirm text={`아직 올리지 못한 녹음 ${keep}개가 이 기기에만 있습니다. 로그아웃해도 지우지는 않지만, 다시 로그인해 녹음 화면에서 올려야 다른 기기에서도 들을 수 있습니다.`} yes="로그아웃" onYes={logout} onClose={() => setKeep(0)} />}
         </section>}
     </Page>
   );

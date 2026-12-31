@@ -8,6 +8,7 @@ import { clock, when } from "../lib/format";
 import { useWakeLock } from "../lib/keys";
 import { usePhone } from "../lib/phone";
 import type { Piece, Recording } from "../lib/types";
+import type { Mark } from "../practice/align";
 import { lastUrl } from "../practice/last";
 
 /** 악보 없이 바로 남기는 녹음과, 그동안 남긴 녹음 */
@@ -40,35 +41,39 @@ export default function RecordPage() {
   return <main className="desk"><header className="desk-bar"><h1>녹음</h1></header><div className="desk-panes" style={{ "--left": "380px" } as React.CSSProperties}><aside className="pane pane-left p-5">{booth}</aside><section className="pane pane-main p-5">{shelf}</section></div></main>;
 }
 
-function Booth({ video, title, piece, onSaved }: { video: boolean; title: string; piece: string | null; onSaved: () => void }) {
+/** 악보와 함께 울릴 때 어디를 켰는지. 연결한 PC 의 재생 위치를 녹화 시각과 짝지은 것이다 */
+export interface Guide { score_id: string | null; range: { from?: number; to?: number; label?: string }; bpm: number; marks: () => Mark[]; begin: () => void }
+export function Booth({ video, title, piece, guide, onSaved }: { video: boolean; title: string; piece: string | null; guide?: Guide; onSaved: () => void }) {
+  const [face, setFace] = useState<"user" | "environment">("user");
   const mic = useMic(), rec = useRef(new TakeRecorder()), cam = useRef<{ stream: MediaStream; rec: MediaRecorder; parts: Blob[]; at: number } | null>(null), view = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<"idle" | "on" | "saving">("idle"), [ms, setMs] = useState(0), [err, setErr] = useState(""), [done, setDone] = useState<Recording | null>(null), start = useRef(0);
   useWakeLock(state === "on");
   useEffect(() => { if (state !== "on") return; const t = setInterval(() => setMs(performance.now() - start.current), 200); return () => clearInterval(t); }, [state]);
-  const save = async (blob: Blob, dur: number) => { setState("saving"); try { setDone(await saveTake(uuid(), blob, { piece_id: piece, score_id: null, title: title || (video ? "연주 영상" : "연주 녹음"), range: {}, bpm: null, duration_ms: Math.round(dur), offset_ms: 0, created_at: Date.now() - Math.round(dur) })); } catch (e) { setErr(`${(e as Error).message} 녹음은 이 기기에 남아 있습니다.`); } onSaved(); setState("idle"); };
+  const save = async (blob: Blob, dur: number) => { setState("saving"); try { setDone(await saveTake(uuid(), blob, { piece_id: piece, score_id: guide?.score_id ?? null, title: title || (video ? "연주 영상" : "연주 녹음"), range: guide ? { ...guide.range, marks: guide.marks() } : {}, bpm: guide?.bpm || null, duration_ms: Math.round(dur), offset_ms: Math.round((guide?.marks()[0]?.[0] ?? 0) * 1000), created_at: Date.now() - Math.round(dur) })); } catch (e) { setErr(`${(e as Error).message} 녹음은 이 기기에 남아 있습니다.`); } onSaved(); setState("idle"); };
   const stop = useCallback(async () => {
     const c = cam.current;
     if (c) { cam.current = null; const end = new Promise((ok) => { c.rec.onstop = ok; }); if (c.rec.state !== "inactive") { c.rec.stop(); await end; } c.stream.getTracks().forEach((t) => t.stop()); if (view.current) view.current.srcObject = null; await save(new Blob(c.parts, { type: c.rec.mimeType.split(";")[0] }), performance.now() - c.at); return; }
     const t = await rec.current.stop(); mic.off(); if (t) await save(t.blob, t.ms); else setState("idle");
-  }, [title, piece]);
+  }, [title, piece, guide]);
   const last = useRef(stop); last.current = stop;
   useEffect(() => () => { if (cam.current || rec.current.active) void last.current(); }, []);
   const go = async () => {
     setErr(""); setDone(null); setMs(0);
     if (!video) { if (!(await mic.on())) return; if (!rec.current.start()) return setErr("이 브라우저에서는 녹음할 수 없습니다."); start.current = performance.now(); setState("on"); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: face, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       const type = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((k) => MediaRecorder.isTypeSupported(k));
       if (!type) { stream.getTracks().forEach((t) => t.stop()); return setErr("이 브라우저에서는 영상을 녹화할 수 없습니다."); }
       const r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1_800_000, audioBitsPerSecond: 128_000 }), parts: Blob[] = [];
       r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
       if (view.current) view.current.srcObject = stream;
-      r.start(1000); start.current = performance.now(); cam.current = { stream, rec: r, parts, at: start.current }; setState("on");
+      r.start(1000); start.current = performance.now(); guide?.begin(); cam.current = { stream, rec: r, parts, at: start.current }; setState("on");
     } catch (e) { setErr((e as Error).name === "NotAllowedError" ? "카메라와 마이크 사용이 막혀 있습니다. 주소창 왼쪽의 사이트 설정에서 허용해 주세요." : "카메라를 찾지 못했습니다."); }
   };
   return (
     <div className="grid gap-3">
-      {video && <video ref={view} autoPlay muted playsInline className="aspect-video w-full -scale-x-100 rounded-lg bg-black object-cover" aria-label="카메라 미리보기" />}
+      {video && <video ref={view} autoPlay muted playsInline className={`aspect-video w-full rounded-lg bg-black object-cover ${face === "user" ? "-scale-x-100" : ""}`} aria-label="카메라 미리보기" />}
+      {video && state === "idle" && <Chips label="카메라" options={[["user", "앞 카메라"], ["environment", "뒤 카메라"]]} value={face} onChange={setFace} />}
       <button className={`flex min-h-24 items-center justify-center gap-4 rounded-lg text-xl font-bold text-white ${state === "on" ? "bg-solid" : "bg-[#b5391f]"} disabled:opacity-60`} disabled={state === "saving"} onClick={() => void (state === "on" ? stop() : go())}>
         <Icon name={state === "on" ? "stop" : "rec"} size={30} fill />{state === "saving" ? "저장하는 중" : state === "on" ? <span>멈추고 저장 <span className="tabular-nums">{clock(ms)}</span></span> : video ? "녹화 시작" : "녹음 시작"}
       </button>

@@ -159,6 +159,26 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await btn("멈춤").click().catch(() => {});
   });
 
+  await step("작업실: 휴대폰으로 PC 보면대를 넘기고, 눕힌 휴대폰의 보면대는 폭에 맞춰 내려 가며 봄", async () => {
+    await go(`/stand/${sample.score_id}`);
+    const at = (who) => who.locator(".stand-foot [role=status]").first().textContent();
+    await until(async () => /^1/.test(await at(p)), "보면대");
+    await btn("다음 쪽", m).click();
+    await until(async () => !/^1[ ,]/.test(await at(p)), "휴대폰으로 넘김");
+    await btn("이전 쪽", m).click();
+    await until(async () => /^1/.test(await at(p)), "휴대폰으로 되넘김");
+    const l = await open({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+    await login(l); await l.locator("main").waitFor(); await go(`/stand/${sample.score_id}`, l);
+    await l.locator(".stand-page g.note").first().waitFor({ timeout: 20000 });
+    const box = l.getByTestId("stand-pages"), top = () => box.evaluate((e) => e.scrollTop);
+    assert((await l.locator(".stand-page").boundingBox()).width > 800, "폭에 맞춤");
+    await btn("다음 쪽", l).click(); await until(async () => (await top()) > 100, "내려감");
+    assert.match(await at(l), /^1 /, "한 쪽을 다 보기 전에는 넘기지 않음");
+    for (let k = 0; k < 12 && /^1 /.test(await at(l)); k++) { await btn("다음 쪽", l).click(); await sleep(450); }
+    assert.match(await at(l), /^2 /); assert((await top()) < 5, "다음 쪽은 위에서 시작");
+    await l.context().close();
+  });
+
   await step("작업실: 40에서 5씩 70까지 일곱 번 켜고 스스로 멈춤", async () => {
     const d = await get(`/pieces/${sample.piece_id}`);
     await send("PATCH", `/pieces/${sample.piece_id}`, { state: { ...d.state, last: undefined, plan: { mode: "together", rounds: 3, countIn: 1, restSec: 0, bpm: 40, ramp: { on: true, step: 5, target: 70, stop: true }, fade: { on: false, levels: [100] }, chunk: 2, click: true, clickInAnswer: true, record: "none", answerPiano: 0, parts: {} } } });
@@ -248,7 +268,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     const bad = [];
     for (const [w, h] of [[1366, 768], [1920, 1080], [834, 1194], [1194, 834]]) {
       await p.setViewportSize({ width: w, height: h });
-      for (const u of ["/", "/scores", "/import", "/dictionary", "/dictionary?tab=cases", "/setlists", "/drills", "/record", "/link", "/capture", "/settings", `/pieces/${sample.piece_id}`, `/arrange/${sample.score_id}`, `/practice/${sample.score_id}?tab=finger`, `/stand/${sample.score_id}`]) {
+      for (const u of ["/", "/arrange", "/tune", "/jangdan", "/scores", "/import", "/dictionary", "/dictionary?tab=cases", "/setlists", "/drills", "/record", "/link", "/capture", "/settings", `/pieces/${sample.piece_id}`, `/arrange/${sample.score_id}`, `/practice/${sample.score_id}?tab=finger`, `/stand/${sample.score_id}`]) {
         await go(u);
         await sleep(/practice|stand|arrange/.test(u) ? 900 : 250);
         const over = await p.evaluate((w) => ({ x: document.documentElement.scrollWidth - w, cut: [...document.querySelectorAll("button, .btn, h1")].filter((e) => e.checkVisibility() && !e.closest(".strip, .rows, .scroll, .tabs") && (e.getBoundingClientRect().right > w + 1 || (e.matches(".btn") && e.scrollWidth > e.clientWidth + 2))).map((e) => e.textContent.slice(0, 20)) }), w);

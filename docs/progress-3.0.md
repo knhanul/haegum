@@ -7,14 +7,20 @@
 | P01 기준과 보존 | 구현 | `0004_workshop.sql`, `internal/store/upgrade_test.go` | 2.3 자료를 3.0 으로 올린 뒤 내용이 같음, 되돌린 백업을 다시 올림, 원본 폴더의 내용과 시각이 그대로 | 운영 자료 |
 | P02 일괄 등록과 변환 | 구현 | `internal/store/imports.go`, `internal/notation`, `internal/omr/engine.go`, `pages/import.tsx`, `pages/library.tsx`, `lib/ask.ts` | 시험 악보 150개와 오류·중복 묶음, 다시 시작, 다시 등록, NAS 끊김, 변환 중 영상 응답 | 실제 MSCZ |
 | P03 운지 사전 | 구현 | `internal/fingering`, `internal/store/symbols.go`, `internal/store/fingering.go`, `pages/dictionary.tsx`, `components/finger-desk.tsx` | 뜻을 정하기 전에는 추천 없음, 추천이 사례로 되돌아가지 않음, 동률, 잠금, 보류, 일괄 취소, 백업 되살리기, 곡을 빼고 맞혀 보기 | 실제 기호로 정확도 |
-| P04 편곡과 첼로판 | 일부 | `music/arrange.ts`, `pages/arrange.tsx` | 첼로판 B2~A4, 조와 반주 유지, 원본 그대로, MSCZ 로 만든 뒤 다시 열어 비교 | 실제 연주 |
+| P04 편곡과 악기별 판 | 구현 | `music/arrange.ts`, `music/hints.ts`, `music/bars.ts`, `components/arrange-tools.tsx`, `pages/arrange.tsx`, `pages/arrange-home.tsx` | 열한 악기와 직접 더한 악기, 합주, 양손 나누기를 화면에서 저장까지 하고 실제 음과 마디 길이를 원본과 견줌, 모두 MSCZ 로 만든 뒤 다시 열어 비교 | 실제 연주, 운지와 활 후보가 손에 맞는지 |
 | P05 기기별 화면 | 구현 | `components/shell.tsx`, `pages/stand.tsx`, `pages/practice.tsx`, `lib/offline.ts`, `public/sw.js` | 1366×768, 1920×1080, 320~430 폭과 가로, 태블릿 두 방향, 17~24마디를 40에서 70까지 일곱 번, 인터넷 없이 열기, 로그아웃 뒤 지움 | 실기기, 펜, 페달 |
 | P06 휴대폰 연결 | 구현 | `internal/link`, `lib/link.ts`, `pages/link.tsx` | 두 브라우저, 끊긴 뒤 지금 상태 받기, 쓴 번호와 다른 계정 거절, 중복 명령 버리기 | 실제 휴대폰의 마이크와 카메라 |
 | P07 학습과 녹음 | 구현 | `pages/drills.tsx`, `music/drill.ts`, `pages/recording.tsx`, `audio/mix.ts`, `practice/suggest.ts` | 문제와 답, 잡음 줄이기, 자르기, 제안의 까닭 | 실제 해금 녹음 |
 | P08 API 와 복구 | 구현 | `internal/api/workshop.go`, [API 명세](api.md) | 다른 계정 차단, 버전 충돌, 백업 | 없음 |
 | P09 인수 시험 | 구현 | `e2e/studio.cjs`, `internal/api/workshop_test.go` | 아래 [검증 결과](verification.md) | 실물과 실기기 |
 
-P04 에서 아직 없는 것: 현악기 운지와 활 후보, 관악기 숨쉴 곳 후보, 피아노 양손을 나누는 편곡, 목록에 없는 악기 더하기. 브라우저로 끝까지 확인한 악기는 첼로뿐이고, 플루트 음역과 색소폰 이조 표기, 기타 타브 자리는 계산만 시험했습니다.
+운지, 활, 숨, 줄 자리는 조율과 손 간격, 빠르기로 계산한 후보입니다. 교재나 연주자의 자료에서 가져온 것이 아니므로 고른 것만 악보에 적고, 화면에도 후보라고 적습니다. 해금 운지 사전의 학습 자료로는 쓰지 않습니다.
+
+아직 없는 것: 따로 받은 반주 음원 파일을 악보에 맞춰 트는 기능, 저장한 편곡을 그때의 설정 그대로 편곡 화면에서 다시 여는 기능.
+
+## 메뉴 구성
+
+메뉴는 어느 악기에나 쓰는 것과 악기마다 다른 것으로 나눕니다. 둘 다 `web/src/lib/menu.ts` 의 자료이며, 악기 묶음을 하나 더 적으면 PC 메뉴와 휴대폰 화면에 함께 나타납니다. 예전 주소는 그대로 열립니다.
 
 ## 부록 HAEGUM-01~16
 

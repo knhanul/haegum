@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { usePhone } from "../lib/phone";
+import { Glyph } from "./glyph";
 
 export const Loading = ({ what = "불러오는 중입니다" }: { what?: string }) => <p className="notice" role="status">{what}</p>;
 
@@ -31,8 +32,8 @@ export function Star({ on, onClick }: { on: boolean; onClick: () => void }) {
   );
 }
 
-const roots = ["/", "/basics", "/scores", "/record", "/more"];
-const parents: [RegExp, string][] = [[/^\/(pieces|scores|convert)\//, "/scores"], [/^\/recordings\//, "/record"], [/^\/videos/, "/lessons"], [/^\/(import|arrange|compare)/, "/scores"], [/^\/drills/, "/basics"], [/^\/(my|lessons|journal|settings|dictionary|setlists|link|remote|offline)/, "/more"]];
+const roots = ["/", "/scores", "/record", "/instrument", "/more"];
+const parents: [RegExp, string][] = [[/^\/(pieces|scores|convert)\//, "/scores"], [/^\/recordings\//, "/record"], [/^\/videos/, "/lessons"], [/^\/arrange\//, "/arrange"], [/^\/(import|arrange|compare|setlists)/, "/scores"], [/^\/drills/, "/basics"], [/^\/(lessons|basics|jangdan|dictionary)/, "/instrument"], [/^\/(my|journal|settings|tune|link|remote|offline)/, "/more"]];
 
 /** back 을 주면 첫 화면이 아니라는 뜻이다. 주소를 바로 열어 돌아갈 곳이 없을 때 그곳으로 간다 */
 export function Page({ title, children, actions, back }: { title: string; children: ReactNode; actions?: ReactNode; back?: string }) {
@@ -42,9 +43,10 @@ export function Page({ title, children, actions, back }: { title: string; childr
     const root = !back && roots.includes(pathname), up = back ?? parents.find(([r]) => r.test(pathname))?.[1] ?? "/";
     return (
       <main className="phone-page">
-        <header className="appbar">
+        <header className={`appbar ${pathname === "/" ? "cover" : ""}`}>
+          {pathname === "/" && <><i className="staff" aria-hidden="true"><b /><b /><b /><b /><b /></i><Glyph name="clef" size={46} /></>}
           {!root && <button className="iconbtn -ml-2" aria-label="뒤로" onClick={() => void (((history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? nav(-1) : nav(up))}><Icon name="back" /></button>}
-          <h1 className={root ? "text-[22px]" : "text-lg"}>{title}</h1>
+          <h1 className={root ? "text-[23px]" : "text-lg"}>{title}</h1>
           {actions}
         </header>
         <div className="px-4 pt-3">{children}</div>
@@ -145,7 +147,7 @@ export function Chips<T extends string | number>({ label, options, value, onChan
   return <div ref={box} className={`flex gap-1.5 ${strip ? "flex-wrap strip phone:-mx-4 phone:flex-nowrap phone:overflow-x-auto phone:px-4" : "flex-wrap"}`} role="group" aria-label={label}>{options.map(([k, name]) => <button key={k} type="button" className="chip chip-small phone:flex-none" aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}</div>;
 }
 export function Check({ label, on, onChange, hint }: { label: string; on: boolean; onChange: (v: boolean) => void; hint?: string }) {
-  return <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 flex-none accent-blue" checked={on} onChange={(e) => onChange(e.target.checked)} /><span>{label}{hint && <span className="block text-sm text-muted">{hint}</span>}</span></label>;
+  return <label className="check flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 flex-none accent-blue" checked={on} onChange={(e) => onChange(e.target.checked)} /><span>{label}{hint && <span className="block text-sm text-muted">{hint}</span>}</span></label>;
 }
 export function Level({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   return <label className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-sm"><span>{label}</span><input type="range" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-10 w-full accent-blue" /><span className="text-right tabular-nums">{Math.round(value * 100)}</span></label>;

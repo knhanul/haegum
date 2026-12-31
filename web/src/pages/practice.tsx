@@ -1,9 +1,9 @@
-import { timbreOf } from "../audio/sounds";
+import { timbreOf, timbreNames, type Timbre } from "../audio/sounds";
 import { FingerDesk } from "../components/finger-desk";
 import { StripMap } from "../components/strip-map";
 import { useRemote, useStand, type Stand } from "../lib/link";
-import type { Analysis } from "../lib/shop";
-import { melodyFirst, partOnly, without, transposeAll as transpose } from "../music/arrange";
+import type { Analysis, SymbolLine } from "../lib/shop";
+import { melodyFirst, partOnly, without, wordless, transposeAll as transpose } from "../music/arrange";
 import { useFingers } from "../practice/use-fingers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -42,7 +42,7 @@ const tabs: [Tab, string][] = [["play", "연주"], ["pitch", "음정"], ["jangda
 export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
-  const [data, setData] = useState<{ piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[] } | null>(null);
+  const [data, setData] = useState<{ piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[]; words: string[] } | null>(null);
   const [error, setError] = useState("");
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -50,11 +50,11 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
     setData(null); setError("");
     (async () => {
       const doc = jeonggan ? await get<Doc<Jeonggan>>(`/docs/${id}`) : null, row = jeonggan ? null : await get<ScoreRow>(`/scores/${id}`), pid = doc?.piece_id ?? row?.piece_id;
-      const [piece, raw, info] = await Promise.all([pid ? get<PieceDetail>(`/pieces/${pid}`) : null, row?.version_id ? getText(`/versions/${row.version_id}/xml`) : null, row?.version_id ? get<{ analysis: Analysis }>(`/versions/${row.version_id}/info`).catch(() => null) : null]);
-      const melody = info?.analysis?.melody ?? 0, xml = raw && melodyFirst(raw, melody), order = [melody, ...(info?.analysis?.parts ?? []).map((_, i) => i).filter((i) => i !== melody)];
+      const [piece, raw, info] = await Promise.all([pid ? get<PieceDetail>(`/pieces/${pid}`) : null, row?.version_id ? getText(`/versions/${row.version_id}/xml`) : null, row?.version_id ? get<{ analysis: Analysis; lines?: SymbolLine[] }>(`/versions/${row.version_id}/info`).catch(() => null) : null]);
+      const melody = info?.analysis?.melody ?? 0, words = (info?.lines ?? []).filter((l) => l.part === melody && (l.role === "lyric" || (l.role === "unknown" && l.hint === "lyric"))).map((l) => l.line.replace("lyric:", "")), xml = raw && melodyFirst(raw, melody), order = [melody, ...(info?.analysis?.parts ?? []).map((_, i) => i).filter((i) => i !== melody)];
       // 같은 가락을 겹쳐 적은 파트처럼 기본으로 끄는 반주는 처음부터 소리 내지 않는다
       const mute = info?.analysis?.accomp ? order.flatMap((p, i) => (i > 0 && (row?.parts?.[p]?.mute ?? !info.analysis.accomp.includes(p)) ? [i] : [])) : [], hide = order.flatMap((p, i) => (i > 0 && (row?.parts?.[p]?.hidden ?? spare(info?.analysis?.parts[p])) ? [i] : []));
-      if (live) setData({ piece, row, doc, xml, mute, hide });
+      if (live) setData({ piece, row, doc, xml, mute, hide, words });
     })().catch((e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [id, jeonggan, n]);
@@ -66,8 +66,8 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
 
 /** 원본에서 숨겼거나 다른 파트와 똑같은 파트는 처음에 보이지 않는다. 곡의 성부 설정에서 다시 켤 수 있다 */
 const spare = (p?: { hidden: boolean; duplicate?: number }) => !!p && (p.hidden || (p.duplicate ?? -1) >= 0);
-interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[] }
-function BenchPage({ piece, row, doc, xml, mute, hide, params }: Data & { params: URLSearchParams }) {
+interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[]; words: string[] }
+function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & { params: URLSearchParams }) {
   const pf = usePrefs(), phone = usePhone(), [sheetOpen, setSheetOpen] = useState<null | PlayPart>(null);
   const nav = useNavigate();
   const [semis, setSemis] = useState(0);
@@ -83,12 +83,12 @@ function BenchPage({ piece, row, doc, xml, mute, hide, params }: Data & { params
   const [line, lineError] = useMemo<[Timeline | null, string]>(() => { try { return [doc ? jeongganTimeline(doc.data, range.from, range.to) : score ? buildTimeline(score, range.from, range.to) : null, ""]; } catch (e) { return [null, (e as Error).message]; } }, [doc, score, range]);
   const [plan, setPlanState] = useState<Plan>(() => { const s = piece?.state.plan as Partial<Plan> | undefined; return { ...defaultPlan, ...s, parts: s?.parts && Object.keys(s.parts).length ? s.parts : Object.fromEntries(mute.map((i) => [i, 0])) }; });
   const setPlan = useCallback((p: Partial<Plan>) => setPlanState((v) => ({ ...v, ...p })), []);
-  const base = Math.round(line?.baseBpm ?? 80), full = useMemo<Plan>(() => ({ ...plan, bpm: plan.bpm || last?.bpm || base, ramp: { ...plan.ramp, target: plan.ramp.target || base }, tones: pf.tones && score ? Object.fromEntries(score.parts.map((p, i) => [i, timbreOf(p.program)])) : undefined }), [plan, base, last, pf.tones, score]);
+  const base = Math.round(line?.baseBpm ?? 80), full = useMemo<Plan>(() => ({ ...plan, bpm: plan.bpm || last?.bpm || base, ramp: { ...plan.ramp, target: plan.ramp.target || base }, tones: score && (pf.tones || Object.keys(plan.voices ?? {}).length) ? Object.fromEntries(score.parts.map((p, i) => [i, plan.voices?.[i] ?? (pf.tones ? timbreOf(p.program) : "piano")])) : undefined }), [plan, base, last, pf.tones, score]);
   const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "play");
   const [panel, setPanel] = useState(() => innerWidth >= 900);
   const [picking, setPicking] = useState<null | "from" | "to">(null);
   const noteId = params.get("note") ?? "", [selected, setSelected] = useState<string[]>(noteId ? [noteId] : []);
-  const solo = !!score && score.parts.length > 1 && (pf.solo ?? phone), seen = useMemo(() => { if (!parsed || !("score" in parsed)) return null; if (!solo && !hide.length) return parsed; const x = solo ? partOnly(parsed.xml, 0) : without(parsed.xml, hide); return { xml: x, score: readScore(x) }; }, [parsed, solo, hide]);
+  const solo = !!score && score.parts.length > 1 && (pf.solo ?? phone), seen = useMemo(() => { if (!parsed || !("score" in parsed)) return null; if (!solo && !hide.length && pf.lyrics !== false) return parsed; let x = solo ? partOnly(parsed.xml, 0) : without(parsed.xml, hide); if (pf.lyrics === false) x = wordless(x, words); return { xml: x, score: readScore(x) }; }, [parsed, solo, hide, pf.lyrics]);
   const wideLow = phone && matchMedia("(orientation: landscape)").matches, fingers = useFingers(row?.version_id ?? null, !!row && !doc);
   const [multi, setMulti] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
@@ -158,6 +158,7 @@ function BenchPage({ piece, row, doc, xml, mute, hide, params }: Data & { params
     case "bpm": b.setBpm(Number(c.v)); break; case "repeat": toggleRepeat(); break; case "click": setPlan({ click: !full.click }); break; case "record": void b.toggleRec(); break;
     case "volume": setPlan({ parts: { ...plan.parts, ...Object.fromEntries(backs.map((i) => [i, Math.min(1, Math.max(0, Number(c.v) || 0))])) } }); break;
     case "melody": setPlan({ parts: { ...plan.parts, 0: (plan.parts[0] ?? 1) > 0 ? 0 : 1 } }); break;
+    case "page": sheet.current?.turn?.(Number(c.v) < 0 ? -1 : 1); break;
     case "range": if (Array.isArray(c.v) && score) { const top = score.measures.length - 1, [x, y] = c.v.map((n) => Math.min(top, Math.max(0, Math.round(Number(n) || 0)))); setRange(x, y); } break;
   } });
   const live = !b.mic.active && far.room?.host && far.pitch ? { hz: far.pitch.hz, midi: far.pitch.midi, cents: far.pitch.cents } : null, heard = live ? { ...b, live, mic: { ...b.mic, active: true } } : b;
@@ -238,7 +239,7 @@ function BenchPage({ piece, row, doc, xml, mute, hide, params }: Data & { params
       </footer>}
 
       {full.mode === "single" && <SingleNotes line={line} view={sheet} b={b} onLeave={() => setPlan({ mode: "together" })} />}
-      {rangeOpen && <RangeModal count={count} label={label} unit={unit} range={range} set={setRange} pick={() => { setPicking("from"); setRangeOpen(false); }} marks={marks.marks} piece={piece} onClose={() => setRangeOpen(false)} />}
+      {rangeOpen && <RangeModal drill={row?.version_id ? row.id : undefined} count={count} label={label} unit={unit} range={range} set={setRange} pick={() => { setPicking("from"); setRangeOpen(false); }} marks={marks.marks} piece={piece} onClose={() => setRangeOpen(false)} />}
       {sheetOpen && <Modal title={{ mode: "연습 방법", repeat: "반복과 쉬는 시간", tempo: "빠르기", rest: "" }[sheetOpen]} onClose={() => setSheetOpen(null)}>
         {sheetOpen === "tempo" && <Tempo bpm={bpmNow} base={base} set={b.setBpm} />}
         <PlayPanel part={sheetOpen} plan={full} setPlan={setPlan} base={base} parts={[]} active={active} semis={semis} micState={b.mic.state} />
@@ -322,7 +323,7 @@ function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, 
         <Check label="메트로놈 소리" on={plan.click} onChange={(click) => setPlan({ click, clickInAnswer: click })} />
       </section>}
       {see("rest") && parts.length > 1 && (
-        <section><h2 className="mb-1 text-base">파트 소리</h2>{parts.map((p, i) => <label key={p.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{p.name}</span><input type="range" className="h-10 w-32 accent-blue" aria-label={`${p.name} 음량`} min={0} max={1} step={0.1} value={plan.parts[i] ?? 1} onChange={(e) => setPlan({ parts: { ...plan.parts, [i]: Number(e.target.value) } })} /></label>)}</section>
+        <PartMixer parts={parts} plan={plan} setPlan={setPlan} />
       )}
       {see("rest") && <section>
         <h2 className="mb-2 text-base">자동 녹음</h2>
@@ -334,12 +335,22 @@ function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, 
       {see("rest") && setSemis && <section><h2 className="mb-1 text-base">조옮김</h2><Stepper label="반음" value={semis} min={-12} max={12} onChange={(v) => setSemis(Math.round(v))} />{semis !== 0 && <button className="btn btn-small mt-1" onClick={() => setSemis(0)}>원래 조로</button>}</section>}
       {see("rest") && <section>
         <h2 className="mb-2 text-base">내 연습 설정</h2>
-        <div className="flex flex-wrap gap-1.5">{saved.data?.map((d) => <span key={d.id} className="inline-flex items-center rounded-full bg-tint"><button className="px-3 py-2 text-sm font-semibold" onClick={() => { const { bpm: _, parts: __, ...rest } = d.data; setPlan(rest); }}>{d.name}</button><button className="px-2 py-2 text-muted" aria-label={`${d.name} 지우기`} onClick={() => void api("DELETE", `/docs/${d.id}`).then(saved.reload)}>×</button></span>)}
+        <div className="flex flex-wrap gap-1.5">{saved.data?.map((d) => <span key={d.id} className="inline-flex items-center rounded-full bg-tint"><button className="px-3 py-2 text-sm font-semibold" onClick={() => { const { bpm: _, parts: __, voices: ___, ...rest } = d.data; setPlan(rest); }}>{d.name}</button><button className="px-2 py-2 text-muted" aria-label={`${d.name} 지우기`} onClick={() => void api("DELETE", `/docs/${d.id}`).then(saved.reload)}>×</button></span>)}
           {name === null ? <button className="chip chip-small" onClick={() => setName("")}>지금 설정 저장</button> : <span className="flex w-full gap-2"><input className="field field-small" autoFocus placeholder="설정 이름" aria-label="설정 이름" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); }} /><button className="btn btn-small" onClick={() => void save()}>저장</button></span>}</div>
         {err && <p className="text-sm text-loop" role="alert">{err}</p>}
       </section>}
     </div>
   );
+}
+
+/** 파트마다 크기, 끄기, 혼자 듣기, 소리 바꾸기. 혼자 듣기를 풀면 앞의 크기로 돌아간다 */
+function PartMixer({ parts, plan, setPlan }: { parts: { id: string; name: string }[]; plan: Plan; setPlan: (p: Partial<Plan>) => void }) {
+  const kept = useRef<Record<number, number> | null>(null), vol = (i: number) => plan.parts[i] ?? 1, alone = parts.filter((_, i) => vol(i) > 0).length === 1 ? parts.findIndex((_, i) => vol(i) > 0) : -1;
+  const solo = (i: number) => { if (alone === i) { setPlan({ parts: kept.current ?? {} }); kept.current = null; return; } if (alone < 0) kept.current = plan.parts; setPlan({ parts: Object.fromEntries(parts.map((_, k) => [k, k === i ? vol(i) || 1 : 0])) }); };
+  return <section><h2 className="mb-1 text-base">파트 소리</h2><ul className="border-t border-line">{parts.map((p, i) => <li key={p.id} className="grid gap-1 border-b border-line py-2 text-sm" aria-label={p.name}>
+    <div className="flex items-center gap-1.5"><b className="min-w-0 flex-1 truncate font-semibold">{p.name}</b><button className="btn btn-small" aria-label={`${p.name}만 듣기`} aria-pressed={alone === i} onClick={() => solo(i)}>이것만</button><button className="btn btn-small" aria-label={`${p.name} 끄기`} aria-pressed={vol(i) === 0} onClick={() => setPlan({ parts: { ...plan.parts, [i]: vol(i) ? 0 : 1 } })}>끄기</button></div>
+    <div className="flex items-center gap-2"><input type="range" className="h-9 min-w-0 flex-1 accent-blue" aria-label={`${p.name} 음량`} min={0} max={1} step={0.1} value={vol(i)} onChange={(e) => setPlan({ parts: { ...plan.parts, [i]: Number(e.target.value) } })} /><select className="field field-small w-32" aria-label={`${p.name} 소리`} value={plan.voices?.[i] ?? ""} onChange={(e) => { const { [i]: _, ...rest } = plan.voices ?? {}; setPlan({ voices: e.target.value ? { ...rest, [i]: e.target.value as Timbre } : rest }); }}><option value="">기본 소리</option>{Object.entries(timbreNames).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
+  </li>)}</ul></section>;
 }
 
 function PitchPanel({ b, plan, score, onGo }: { b: Bench; plan: Plan; score: Score | null; onGo: (m: number) => void }) {
@@ -391,7 +402,7 @@ function JangdanPanel({ acc, setAcc, line, meter, suggested }: { acc: Accompany 
           {j.note && <p className="text-sm text-muted">{j.note}</p>}
         </>
       )}
-      <Link className="text-sm font-semibold text-blue-dark underline" to="/basics?tab=jangdan">장단 연습과 고치기</Link>
+      <Link className="text-sm font-semibold text-blue-dark underline" to="/jangdan">장단 연습과 고치기</Link>
     </div>
   );
 }
@@ -490,7 +501,7 @@ function MemoPanel({ score, marks, selected, setSelected, multi, setMulti, range
   );
 }
 
-function RangeModal({ count, label, unit, range, set, pick, marks, piece, onClose }: { count: number; label: (i: number) => string; unit: string; range: { from: number; to: number }; set: (a: number, b: number) => void; pick: () => void; marks: Annotation[]; piece: PieceDetail | null; onClose: () => void }) {
+function RangeModal({ drill, count, label, unit, range, set, pick, marks, piece, onClose }: { count: number; label: (i: number) => string; unit: string; range: { from: number; to: number }; set: (a: number, b: number) => void; pick: () => void; marks: Annotation[]; piece: PieceDetail | null; drill?: string; onClose: () => void }) {
   const [a, setA] = useState(range.from), [z, setZ] = useState(range.to);
   const options = Array.from({ length: count }, (_, i) => <option key={i} value={i}>{label(i)}{unit}</option>);
   const named = marks.filter((m) => m.kind === "section" || m.kind === "weak");
@@ -501,6 +512,7 @@ function RangeModal({ count, label, unit, range, set, pick, marks, piece, onClos
         <div className="flex items-center gap-2"><select className="field" aria-label="시작" value={a} onChange={(e) => { const v = Number(e.target.value); setA(v); if (z < v) setZ(v); }}>{options}</select>부터<select className="field" aria-label="끝" value={z} onChange={(e) => { const v = Number(e.target.value); setZ(v); if (a > v) setA(v); }}>{options}</select>까지</div>
         <button className="btn btn-primary" onClick={() => { set(a, z); onClose(); }}>이 구간 연습하기</button>
         {named.length > 0 && <section><h3 className="mb-1">저장한 구간</h3><div className="flex flex-wrap gap-2">{named.map((m) => <button key={m.id} className="chip" onClick={() => { set(m.anchor.m ?? 0, m.anchor.to ?? m.anchor.m ?? 0); onClose(); }}>{m.kind === "weak" ? "취약 " : ""}{m.data.v !== "취약" ? m.data.v : ""} {label(m.anchor.m ?? 0)}~{label(m.anchor.to ?? 0)}{unit}</button>)}</div></section>}
+        {drill && <Link className="btn" to={`/drills?kind=mine&score=${drill}&from=${a}&to=${z}`}>이 구간으로 읽기 문제 풀기</Link>}
         {piece?.sections.length ? <p className="text-sm text-muted">이 곡의 구성: {piece.sections.map((s) => s.title).join(", ")}</p> : null}
       </div>
     </Modal>
@@ -515,6 +527,7 @@ function ViewModal({ onClose, parts, solo, jeonggan, hangul, setHangul }: { onCl
         <Chips label="보기 묶음" options={Object.entries(presets).map(([k, v]) => [k, v.name] as const)} value={pf.preset} onChange={(k) => setPrefs({ preset: k, ...(k === "memory" ? {} : { show: presets[k].show }) })} />
         {pf.preset === "memory" && <p className="text-sm text-muted">연습 구간의 악보를 가립니다. 가린 마디를 누르면 잠깐 보입니다.</p>}
         <div className="grid grid-cols-2">{(Object.keys(showNames) as Show[]).filter((s) => !jeonggan || s === "solfege").map((s) => <Check key={s} label={showNames[s]} on={pf.show.includes(s)} onChange={(v) => setPrefs({ show: v ? [...pf.show, s] : pf.show.filter((x) => x !== s) })} />)}</div>
+        {!jeonggan && <Check label="노랫말" hint="끄면 노랫말만 숨기고, 노랫말 줄에 적힌 운지 표시는 그대로 둡니다" on={pf.lyrics !== false} onChange={(lyrics) => setPrefs({ lyrics })} />}
         {parts > 1 && <Check label="내 파트만 보기" hint="반주는 보이지 않아도 소리는 그대로 납니다" on={solo} onChange={(v) => setPrefs({ solo: v })} />}
         {jeonggan && <Check label="율명을 한글로 보기" on={hangul} onChange={setHangul} />}
         <Stepper label="악보 크기" value={Math.round(pf.zoom * 100)} min={50} max={250} step={10} unit="%" onChange={(v) => setPrefs({ zoom: v / 100 })} />

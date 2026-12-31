@@ -3,8 +3,9 @@ import { Link, useNavigate } from "react-router";
 import { api, useGet } from "../lib/api";
 import { clock, duration, when } from "../lib/format";
 import { usePhone } from "../lib/phone";
+import { toolPath } from "../lib/menu";
 import { usePrefs } from "../lib/prefs";
-import type { Dashboard, Doc, Piece, PracticeStats } from "../lib/types";
+import type { Annotation, Dashboard, Doc, Piece, PracticeStats } from "../lib/types";
 import { Bar, Failed, Icon, Loading, Modal, Page, Stepper } from "../components/ui";
 import { Excerpt } from "../components/excerpt";
 import type { Facts } from "../lib/shop";
@@ -13,21 +14,22 @@ import { suggest, type Tip } from "../practice/suggest";
 import { modeNames, type Mode } from "../practice/phase";
 import { routines, startRoutine, stepNames, stopRoutine, today, total, useRoutine, type Links, type Routine, type Step, type StepKind } from "../practice/routine";
 
-const quick = [["tune", "조율"], ["bow", "운궁"], ["scale", "운지와 음계"], ["metronome", "메트로놈"], ["piano", "피아노 기준음"], ["jangdan", "장단"]];
+const quick = [["tune", "조율"], ["metronome", "메트로놈"], ["piano", "기준음"], ["bow", "운궁"], ["scale", "음계"], ["jangdan", "장단"]];
 
 export function Home() {
   const { data, error, reload } = useGet<Dashboard>("/dashboard"), pieces = useGet<Piece[]>("/pieces");
   const phone = usePhone(), [week] = useState(() => { const to = Date.now() + 60_000; return `/practice/stats?from=${to - 7 * 86400_000}&to=${to}`; }), stats = useGet<PracticeStats>(week), facts = useGet<Facts[]>(phone ? null : "/facts");
+  const recentScore = [...(pieces.data ?? [])].filter((p) => p.state.last?.score_id).sort((a, b) => b.state.last!.at - a.state.last!.at)[0]?.state.last?.score_id, marks = useGet<Annotation[]>(recentScore ? `/scores/${recentScore}/annotations` : null);
   if (error || pieces.error) return <Page title="홈"><Failed message={error || pieces.error} retry={() => { reload(); pieces.reload(); }} /></Page>;
   if (!data || !pieces.data) return <Page title="홈"><Loading /></Page>;
   const lesson = data.last_lesson, piece = pieces.data.filter((p) => p.state.last).sort((a, b) => b.state.last!.at - a.state.last!.at)[0], last = piece?.state.last;
   const links: Links = { piece: piece && lastUrl(piece), lesson: lesson ? `/learn/${lesson.id}` : undefined }, mins = stats.data?.days.find((d) => d.day === today())?.ms ?? 0;
-  const plan = suggest(pieces.data, stats.data, lesson ? { id: lesson.id, title: lesson.title, percent: lesson.progress.percent } : undefined);
+  const weak = (marks.data ?? []).filter((m) => m.kind === "weak" && m.anchor.m !== undefined).map((m) => { const from = m.anchor.m!, to = m.anchor.to ?? from; return { from, to, name: from === to ? `${from + 1}마디` : `${from + 1}~${to + 1}마디` }; }), plan = suggest(pieces.data, stats.data, lesson ? { id: lesson.id, title: lesson.title, percent: lesson.progress.percent } : undefined, Date.now(), weak);
   if (phone) return <PhoneHome data={data} piece={last ? piece : undefined} links={links} minutes={mins} plan={plan} />;
   const fact = facts.data?.find((f) => f.score_id === last?.score_id);
   return (
     <main className="desk">
-      <header className="desk-bar"><h1>이어하기</h1><span className="flex-1" />{quick.map(([k, n]) => <Link key={k} className="btn btn-small" to={`/basics?tab=${k}`}>{n}</Link>)}</header>
+      <header className="desk-bar"><h1>이어하기</h1><span className="flex-1" />{quick.map(([k, n]) => <Link key={k} className="btn btn-small" to={toolPath(k)}>{n}</Link>)}</header>
       <div className="desk-panes">
         <section className="pane pane-main p-6">
           {last && piece ? (
@@ -37,7 +39,7 @@ export function Home() {
               {piece.goal && <p className="mt-3">다음 목표: {piece.goal}</p>}
             </section>
           ) : (
-            <section className="max-w-xl"><h2 className="text-2xl">악보를 등록하면 여기서 이어집니다</h2><p className="mt-2 text-muted">MuseScore 파일이 든 폴더를 통째로 넣을 수 있습니다. 종이 악보는 휴대폰으로 찍으면 됩니다.</p><div className="mt-4 flex flex-wrap gap-2"><Link className="btn btn-primary" to="/import">악보 등록하기</Link><Link className="btn" to="/basics?tab=tune">조율부터 하기</Link><Link className="btn" to="/lessons">강의 보기</Link></div></section>
+            <section className="max-w-xl"><h2 className="text-2xl">악보를 등록하면 여기서 이어집니다</h2><p className="mt-2 text-muted">MuseScore 파일이 든 폴더를 통째로 넣을 수 있습니다. 종이 악보는 휴대폰으로 찍으면 됩니다.</p><div className="mt-4 flex flex-wrap gap-2"><Link className="btn btn-primary" to="/import">악보 등록하기</Link><Link className="btn" to="/tune">조율부터 하기</Link><Link className="btn" to="/lessons">강의 보기</Link></div></section>
           )}
           <PlanList plan={plan} />
           {data.courses.length > 0 && (
@@ -73,7 +75,7 @@ function PlanList({ plan }: { plan: Tip[] }) {
   return <section className="mt-8 phone:mt-0"><h2 className="mb-1 text-base phone:text-lg">오늘 해 볼 것</h2><ul className="border-t border-line">{plan.map((t) => <li key={t.to}><Link className="flex min-h-12 items-center gap-3 border-b border-line py-2 hover:bg-tint" to={t.to}><span className="min-w-0 flex-1"><b className="font-semibold">{t.name}</b><span className="block text-sm text-muted">{t.why}</span></span>{t.minutes > 0 && <span className="text-sm text-muted">{t.minutes}분</span>}<span className="text-muted"><Icon name="right" size={18} /></span></Link></li>)}</ul></section>;
 }
 
-const phoneQuick = [["/capture", "camera", "촬영"], ["/basics?tab=tune", "tune", "조율"], ["/basics?tab=metronome", "metronome", "박자"], ["/basics?tab=ear", "ear", "음정"], ["/record", "rec", "녹음"], ["/remote", "link", "리모컨"]] as const;
+const phoneQuick = [["/capture", "camera", "촬영"], ["/tune?tab=tune", "tune", "조율"], ["/tune?tab=metronome", "metronome", "박자"], ["/tune?tab=ear", "ear", "음정"], ["/record", "rec", "녹음"], ["/remote", "link", "리모컨"]] as const;
 /** 휴대전화 홈. 악기를 든 채로 한 번에 누르게, 이어서 할 것을 맨 위에 크게 두고 자주 쓰는 도구를 바로 아래에 모은다 */
 function PhoneHome({ data, piece, links, minutes, plan }: { data: Dashboard; piece?: Piece; links: Links; minutes: number; plan: Tip[] }) {
   const last = piece?.state.last, lesson = data.last_lesson;

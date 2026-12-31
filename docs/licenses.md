@@ -6,7 +6,7 @@
 |---|---|---|
 | Salamander Grand Piano | 피아노 소리(`@audio-samples/piano-mp3-velocity8`) | CC BY 3.0, Alexander Holm. 크기를 줄인 MP3 를 그대로 쓰고 재생할 때 음높이와 길이만 맞춥니다 |
 | Verovio 6.5 | 오선보 그리기(브라우저, WebAssembly) | LGPL-3.0, [RISM Digital Center](https://github.com/rism-digital/verovio). 고치지 않은 npm 배포본 |
-| Leipzig | 오선보 음악 글꼴 | SIL Open Font License 1.1, Verovio 에 들어 있는 글꼴 |
+| Leipzig | 오선보 음악 글꼴, 메뉴 그림과 앱 아이콘의 음악 기호 | SIL Open Font License 1.1, Verovio 에 들어 있는 글꼴 |
 | PDF.js 6.5 | PDF 보기 | Apache-2.0, Mozilla |
 | Audiveris 5.10.2 | 자동 악보 인식(서버의 별도 컨테이너) | AGPL-3.0, [소스](https://github.com/Audiveris/audiveris/tree/5.10.2). 고치지 않은 공식 배포본을 별도 프로그램으로 실행합니다. 앱에 묶거나 링크하지 않습니다 |
 | hls.js 1.7 | 스마트폰용 영상 재생 | Apache-2.0, [video-dev](https://github.com/video-dev/hls.js) |

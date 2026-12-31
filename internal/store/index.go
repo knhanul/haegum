@@ -168,7 +168,7 @@ func (d *DB) SetParts(ctx context.Context, userID, scoreID string, raw json.RawM
 	return mustChange(d.ExecContext(ctx, `UPDATE scores SET parts_json = ?, updated_at = ? WHERE id = ?`, string(raw), d.now(), scoreID))
 }
 
-// VersionSearchRow 는 도서관의 음역·난이도 검색에 쓰는 요약이다.
+// ScoreFacts 는 도서관의 음역·난이도 검색에 쓰는 요약이다. Title 은 곡 이름으로 알아볼 수 있는 이름이다.
 type ScoreFacts struct {
 	PieceID    string          `json:"piece_id"`
 	ScoreID    string          `json:"score_id"`
@@ -187,10 +187,14 @@ func (d *DB) Facts(ctx context.Context, userID string) ([]*ScoreFacts, error) {
 		err := r.Scan(&f.PieceID, &f.ScoreID, &f.VersionID, &f.Title, &f.SrcFormat, &f.Instrument, &a, &f.Unknown, &f.Marked)
 		f.Analysis = json.RawMessage(a)
 		return f, err
-	}, `SELECT s.piece_id, s.id, v.id, s.title, s.src_format, s.instrument, i.analysis_json,
+	}, `SELECT s.piece_id, s.id, v.id,
+		CASE WHEN s.instrument <> '' OR instr(s.title, p.title) > 0 THEN s.title
+			WHEN (SELECT count(*) FROM scores o JOIN score_versions w ON w.score_id = o.id AND w.is_current = 1 WHERE o.piece_id = s.piece_id AND o.instrument = '' AND o.trashed_at IS NULL) > 1 THEN p.title || ', ' || s.title
+			ELSE p.title END,
+		s.src_format, s.instrument, i.analysis_json,
 		(SELECT count(*) FROM symbol_lines l WHERE l.version_id = v.id AND l.confirmed_at IS NULL AND l.hint = 'symbol'),
 		(SELECT count(*) FROM fingerings f WHERE f.version_id = v.id AND f.user_id = ?1)
-		FROM score_versions v JOIN scores s ON s.id = v.score_id JOIN version_index i ON i.version_id = v.id
+		FROM score_versions v JOIN scores s ON s.id = v.score_id JOIN pieces p ON p.id = s.piece_id JOIN version_index i ON i.version_id = v.id
 		WHERE v.owner_id = ?1 AND v.is_current = 1 AND s.trashed_at IS NULL ORDER BY s.sort_order, s.created_at`, userID)
 }
 

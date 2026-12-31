@@ -14,6 +14,8 @@ import type { Analysis } from "../lib/shop";
 import { melodyFirst, partOnly } from "../music/arrange";
 import { readScore, type Score } from "../music/model";
 import { noteName } from "../music/names";
+import type { Mark } from "../practice/align";
+import { Booth } from "./record";
 import { buildTimeline } from "../music/timeline";
 
 /** PC 에서는 코드를 띄우고, 휴대폰에서는 코드를 적는다 */
@@ -64,10 +66,10 @@ function Join({ code }: { code: string }) {
   );
 }
 
-type Face = "control" | "pitch" | "score";
+type Face = "control" | "pitch" | "score" | "film";
 export function RemotePage() {
   useTitle("리모컨");
-  const v = useRemote(), nav = useNavigate(), [face, setFace] = useState<Face>("control"), s = v.stand, here = s?.page === "practice";
+  const v = useRemote(), nav = useNavigate(), [face, setFace] = useState<Face>("control"), s = v.stand, here = s?.page === "practice" || s?.page === "stand";
   useWakeLock(v.state === "on");
   const [sc, setSc] = useState<{ key: string; xml: string; score: Score } | null>(null), [err, setErr] = useState("");
   useEffect(() => {
@@ -79,10 +81,10 @@ export function RemotePage() {
   const lost = v.state !== "on" ? "다시 연결하는 중입니다" : !v.online ? "PC 화면이 닫혀 있습니다" : v.nack;
   return (
     <main className="remote">
-      <header className="flex items-center gap-2 border-b border-line px-3 py-1.5"><button className="iconbtn" aria-label="뒤로" onClick={() => nav("/")}><Icon name="back" /></button><div className="min-w-0 flex-1"><h1 className="song truncate text-lg">{here ? s.title : "PC에서 악보를 열어 주세요"}</h1><p className="truncate text-sm text-muted">{here ? `${s.label}, ${s.mode}` : v.room?.name}</p></div><button className="btn btn-small" onClick={() => void remote.leave()}>끊기</button></header>
+      <header className="flex items-center gap-2 border-b border-line px-3 py-1.5"><button className="iconbtn" aria-label="뒤로" onClick={() => nav("/")}><Icon name="back" /></button><div className="min-w-0 flex-1"><h1 className="song truncate text-lg">{here ? s.title : "PC에서 악보를 열어 주세요"}</h1><p className="truncate text-sm text-muted">{here ? [s.label, s.mode].filter(Boolean).join(", ") : v.room?.name}</p></div><button className="btn btn-small" onClick={() => void remote.leave()}>끊기</button></header>
       {lost && <p className="bg-warn-soft px-4 py-2 text-center text-sm font-semibold text-warn" role="status">{lost}</p>}
-      <div className="min-h-0 overflow-auto">{face === "control" ? <Control on={here && v.state === "on" && v.online} /> : !s?.version_id ? <p className="p-8 text-center text-muted">PC에서 악보를 열면 여기에 나타납니다.</p> : err ? <div className="p-4"><Failed message={err} /></div> : !sc ? <div className="p-4"><Loading /></div> : face === "pitch" ? <Ear score={sc.score} from={s.from} to={s.to} /> : <Follow key={sc.key} xml={sc.xml} score={sc.score} from={s.from} to={s.to} />}</div>
-      <nav className="grid grid-cols-4 border-t border-line pb-[env(safe-area-inset-bottom)]" aria-label="휴대폰으로 할 일">{([["control", "리모컨", "play"], ["pitch", "음정계", "mic"], ["score", "악보", "score"]] as const).map(([k, n, i]) => <button key={k} className="grid min-h-15 place-items-center content-center gap-0.5 text-xs font-semibold text-muted aria-pressed:text-blue-dark" aria-pressed={face === k} onClick={() => setFace(k)}><Icon name={i} size={22} />{n}</button>)}<Link className="grid min-h-15 place-items-center content-center gap-0.5 text-xs font-semibold text-muted" to="/capture"><Icon name="camera" size={22} />촬영</Link></nav>
+      <div className="min-h-0 overflow-auto">{face === "control" ? (s?.page === "stand" ? <Pages on={v.state === "on" && v.online} /> : <Control on={here && v.state === "on" && v.online} />) : face === "film" ? <Film /> : !s?.version_id ? <p className="p-8 text-center text-muted">PC에서 악보를 열면 여기에 나타납니다.</p> : err ? <div className="p-4"><Failed message={err} /></div> : !sc ? <div className="p-4"><Loading /></div> : face === "pitch" ? <Ear score={sc.score} from={s.from} to={s.to} /> : <Follow key={sc.key} xml={sc.xml} score={sc.score} from={s.from} to={s.to} />}</div>
+      <nav className="grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)]" aria-label="휴대폰으로 할 일">{([["control", "리모컨", "play"], ["pitch", "음정계", "mic"], ["score", "악보", "score"], ["film", "연주 촬영", "video"]] as const).map(([k, n, i]) => <button key={k} className="grid min-h-15 place-items-center content-center gap-0.5 text-xs font-semibold text-muted aria-pressed:text-blue-dark" aria-pressed={face === k} onClick={() => setFace(k)}><Icon name={i} size={22} />{n}</button>)}<Link className="grid min-h-15 place-items-center content-center gap-0.5 text-xs font-semibold text-muted" to="/capture"><Icon name="camera" size={22} />악보 촬영</Link></nav>
     </main>
   );
 }
@@ -95,6 +97,7 @@ function Control({ on }: { on: boolean }) {
       <div className="grid gap-4">
         <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-3"><button className={pill} aria-label="이전 마디" disabled={!on} onClick={() => send({ do: "prev" })}><Icon name="prev" size={30} /></button><button className="grid min-h-28 place-items-center rounded-lg bg-blue text-white disabled:opacity-40" aria-label={play ? "일시정지" : "재생"} disabled={!on} onClick={() => send({ do: play ? "pause" : "play" })}><Icon name={play ? "pause" : "play"} size={52} /></button><button className={pill} aria-label="다음 마디" disabled={!on} onClick={() => send({ do: "next" })}><Icon name="next" size={30} /></button></div>
         <div className="grid grid-cols-4 gap-2"><button className={pill} disabled={!on} onClick={() => send({ do: "stop" })}><Icon name="stop" />멈춤</button><button className={pill} disabled={!on} aria-pressed={s?.rounds === 0 && on} onClick={() => send({ do: "repeat" })}><Icon name="repeat" />반복</button><button className={pill} disabled={!on} aria-pressed={!!s?.click && on} onClick={() => send({ do: "click" })}><Icon name="metronome" />박자</button><button className={pill} disabled={!on} aria-pressed={!!s?.recording && on} onClick={() => send({ do: "record" })}><Icon name="rec" fill={s?.recording} />{s?.recording ? "녹음 중" : "녹음"}</button></div>
+        <div className="grid grid-cols-2 gap-3"><button className="btn min-h-14" disabled={!on} onClick={() => send({ do: "page", v: -1 })}>악보 위로</button><button className="btn min-h-14" disabled={!on} onClick={() => send({ do: "page", v: 1 })}>악보 아래로</button></div>
         {s && s.last !== undefined && <div className="grid gap-3 border-t border-line pt-4">
           <div className="grid grid-cols-2 gap-3">{([["첫 마디", s.from, (n: number) => [Math.min(n, s.to), s.to]], ["끝 마디", s.to, (n: number) => [s.from, Math.max(n, s.from)]]] as [string, number, (n: number) => [number, number]][]).map(([n, at, to]) => <div key={n} className="flex items-center justify-between rounded-lg bg-tint" role="group" aria-label={n}><button className="size-12 text-xl disabled:opacity-40" aria-label={`${n} 앞으로`} disabled={!on || at <= 0} onClick={() => send({ do: "range", v: to(at - 1) })}>−</button><span className="text-center text-xs text-muted">{n}<b className="block text-base text-ink tabular-nums">{at + 1}</b></span><button className="size-12 text-xl disabled:opacity-40" aria-label={`${n} 뒤로`} disabled={!on || at >= s.last!} onClick={() => send({ do: "range", v: to(at + 1) })}>＋</button></div>)}</div>
           <div className="flex items-center gap-3">{s.accomp !== null && s.accomp !== undefined && <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">반주<input type="range" className="h-12 min-w-0 flex-1 accent-blue" aria-label="반주 크기" min={0} max={1} step={0.1} disabled={!on} value={s.accomp} onChange={(e) => send({ do: "volume", v: Number(e.target.value) })} /></label>}<button className="btn" disabled={!on} aria-pressed={!!s.melody} onClick={() => send({ do: "melody" })}>가락 함께 듣기</button></div>
@@ -102,6 +105,20 @@ function Control({ on }: { on: boolean }) {
       </div>
     </div>
   );
+}
+/** 보면대가 열려 있으면 쪽만 넘긴다. 켜면서 누르게 화면을 반씩 나눈다 */
+function Pages({ on }: { on: boolean }) {
+  const s = useRemote().stand, turn = (v: number) => remote.send({ do: "page", v }), big = "grid min-h-40 place-items-center content-center gap-2 rounded-lg text-lg font-bold disabled:opacity-40";
+  return <div className="mx-auto grid h-full max-w-lg grid-rows-[1fr_1.6fr] gap-3 p-4 landscape:grid-cols-[1fr_1.6fr] landscape:grid-rows-1"><button className={`${big} bg-tint`} disabled={!on || (s?.from ?? 1) <= 1} onClick={() => turn(-1)}><Icon name="prev" size={34} />이전 쪽</button><button className={`${big} bg-blue text-white`} disabled={!on} onClick={() => turn(1)}><Icon name="next" size={48} />다음 쪽</button></div>;
+}
+/** 휴대폰으로 연주를 찍는다. PC 가 울리는 동안 재생 위치를 함께 적어, 나중에 반주를 얹을 자리를 안다 */
+function Film() {
+  const v = useRemote(), s = v.stand, marks = useRef<Mark[]>([]), t0 = useRef(0), key = useRef("");
+  useEffect(() => { const t = setInterval(() => { const p = remote.position(), st = remote.view.stand; if (p === null || !st || !t0.current) { key.current = ""; return; } const k = `${st.round}|${st.rate}|${remote.view.at}`; if (k === key.current) return; const prev = marks.current.at(-1), at = (performance.now() - t0.current) / 1000; key.current = k; if (prev && Math.abs(prev[1] + (at - prev[0]) * (prev[2] ?? 1) - p) < 0.25 && prev[2] === st.rate) return; if (marks.current.length < 200) marks.current.push([Math.round(at * 1000) / 1000, Math.round(p * 1000) / 1000, st.rate]); }, 100); return () => clearInterval(t); }, []);
+  const on = s?.page === "practice", guide = on ? { score_id: s.score_id, range: { from: s.from, to: s.to, label: s.label }, bpm: s.bpm, marks: () => marks.current, begin: () => { marks.current = []; key.current = ""; t0.current = performance.now(); } } : undefined;
+  return <div className="mx-auto grid max-w-lg gap-4 p-4"><Booth video title={on ? `${s.title} ${s.label}` : ""} piece={on ? s.piece_id : null} guide={guide} onSaved={() => { t0.current = 0; }} />
+    {on && <button className="btn min-h-14" disabled={v.state !== "on" || !v.online} onClick={() => remote.send({ do: s.playing === "playing" ? "pause" : "play" })}><Icon name={s.playing === "playing" ? "pause" : "play"} />{s.playing === "playing" ? "PC 반주 멈추기" : "PC 반주 시작"}</button>}
+    <p className="text-sm text-muted">{on ? "녹화를 먼저 시작한 뒤 반주를 켜세요. 영상에는 마이크로 들어온 소리가 담기고, 저장한 뒤 다듬기에서 반주를 얹고 시작을 맞출 수 있습니다." : "PC에서 연습 화면을 열면 어느 마디를 켰는지 함께 저장합니다."}</p></div>;
 }
 function Ear({ score, from, to }: { score: Score; from: number; to: number }) {
   const pf = usePrefs(), v = useRemote(), line = useMemo(() => buildTimeline(score, from, to), [score, from, to]), [now, setNow] = useState<{ hz: number; midi: number | null; cents: number | null } | null>(null), sent = useRef(0);

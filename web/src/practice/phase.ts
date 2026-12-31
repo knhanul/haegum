@@ -14,6 +14,7 @@ export interface Plan {
   countIn: number; restSec: number; bpm: number; ramp: { on: boolean; step: number; target: number; stop?: boolean }; // stop 이면 목표 속도로 한 번 켜고 멈춘다
   fade: { on: boolean; levels: number[] }; chunk: number; // 듣고 따라 하기에서 한 번에 들을 마디 수. 0 은 구간 전체
   click: boolean; clickInAnswer: boolean; record: "none" | "last" | "all"; answerPiano: number; parts: Record<number, number>; tones?: Record<number, Timbre>; // 파트마다 다른 악기 소리로 들을 때
+  voices?: Record<number, Timbre>; // 사용자가 파트마다 고른 소리
 }
 export const defaultPlan: Plan = {
   mode: "together", rounds: 3, countIn: 4, restSec: 3, bpm: 0, ramp: { on: false, step: 5, target: 0 }, fade: { on: false, levels: [100, 70, 40, 15, 0] }, chunk: 2,

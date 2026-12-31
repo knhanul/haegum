@@ -62,7 +62,7 @@ export interface Score {
   src_format: string; instrument: string; arranged_from: string | null; arrange: Arrangement | Record<string, never>; parts: Record<string, PartSetting>; origin: string | null; engine: EngineJob | null;
 }
 export interface PartSetting { hidden?: boolean; mute?: boolean; name?: string; role?: string }
-export interface Arrangement { profile: string; sound: number; clef: string; write: number; timbre: number; parts: number[]; moveAll: boolean; level?: string; harmony?: string; made?: { part: string; how: "extract" | "new" | "move" }[] }
+export interface Arrangement { profile: string; sound: number; clef: string; write: number; timbre: number; parts: number[]; moveAll: boolean; level?: string; harmony?: string; breath?: number; taken?: number; key?: number; made?: { part: string; how: "extract" | "new" | "move" | "given" | "blank" }[] }
 export interface EngineJob { id: string; kind: "import" | "export" | "songbook"; score_id: string | null; version_id: string | null; format: string; name: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; attempt: number; message: string; log: string; engine: string; file_id: string | null; report: Report | Record<string, never>; created_at: number; finished_at: number | null }
 export interface Report { ok: boolean; measures: [number, number]; notes: [number, number]; texts: [number, number]; matched: number; counts: Record<string, number>; diffs: { measure: number; part: number; kind: string; before: string; after: string }[]; bars: number[]; hidden_parts: string[]; duplicates: string[]; moved: string[] }
 export interface Link {
@@ -81,5 +81,5 @@ export interface PracticeStats { days: { day: string; ms: number; by: Record<str
 export interface PitchRow { id: string; piece_id: string | null; score_id: string | null; created_at: number; data: PitchData }
 export interface PitchData { cents: number | null; timing: number | null; judged: number; held: number; range?: string; bpm?: number; notes: { midi: number; cents?: number; verdict: string; finger?: string; string?: string; onset?: number; m?: number }[] }
 export interface Recording { id: string; file_id: string; mime: string; size_bytes: number; piece_id: string | null; piece_title: string | null; score_id: string | null; title: string; range: { from?: number; to?: number; label?: string; kind?: string; marks?: [number, number, number?][] }; bpm: number | null; duration_ms: number; offset_ms: number; note: string; trashed_at?: number; created_at: number; edit: TakeEdit; backing: Backing | Record<string, never> }
-export interface TakeEdit { from?: number; to?: number; gain?: number; reverb?: number; denoise?: number; backing?: number }
+export interface TakeEdit { from?: number; to?: number; gain?: number; reverb?: number; denoise?: number; backing?: number; shift?: number } // shift: 반주를 늦추는 초. 카메라마다 소리가 늦게 담기는 만큼 손으로 맞춘다
 export interface Backing { version_id: string; bpm: number; from: number; to: number; parts: number[] }

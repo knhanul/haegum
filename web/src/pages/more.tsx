@@ -10,9 +10,9 @@ import { dropScore, useOffline, wipeOffline } from "../lib/offline";
 export default function MorePage() {
   const { me } = useSession(), rem = useRemote(), eng = useEngine(), off = useOffline(), busy = (eng?.queued ?? 0) + (eng?.running ?? 0);
   const groups = [
-    [["/remote", "link", "PC 리모컨과 음정계", rem.room && !rem.room.host ? (rem.state === "on" ? "연결됨" : "다시 연결 중") : "PC에 연결하기"], ["/setlists", "list2", "공연 순서", ""], ["/offline", "down", "인터넷 없이 보는 악보", off.kept.length ? `${off.kept.length}개` : ""]],
-    [["/dictionary", "dict", "운지 사전", ""], ["/import", "import", "여러 악보 한 번에 등록", busy ? `변환 ${busy}건 남음` : ""], ["/drills", "drill", "악보 읽기 문제", ""]],
-    [["/lessons", "lesson", "강의실", ""], ["/journal", "journal", "연습일지", ""], ["/settings", "gear", "설정", me.nickname]],
+    [["/tune", "tune", "조율·메트로놈", ""], ["/journal", "journal", "연습일지", ""], ["/remote", "link", "PC 리모컨과 음정계", rem.room && !rem.room.host ? (rem.state === "on" ? "연결됨" : "다시 연결 중") : "PC에 연결하기"]],
+    [["/arrange", "swap", "다른 악기로 편곡", ""], ["/setlists", "list2", "공연 순서", ""], ["/import", "import", "여러 악보 한 번에 등록", busy ? `변환 ${busy}건 남음` : ""], ["/offline", "down", "인터넷 없이 보는 악보", off.kept.length ? `${off.kept.length}개` : ""]],
+    [["/settings", "gear", "설정", me.nickname]],
   ] as const;
   return <Page title="더보기" back={undefined}><div className="grid gap-5">{groups.map((g, i) => <ul key={i} className="border-y border-line">{g.map(([to, icon, name, note]) => <li key={to} className="border-b border-line last:border-0"><Link className="flex min-h-14 items-center gap-3.5 active:bg-tint" to={to}><span className="text-muted"><Icon name={icon} /></span><span className="flex-1 font-semibold">{name}</span>{note && <span className="text-sm text-muted">{note}</span>}<span className="text-muted"><Icon name="right" size={18} /></span></Link></li>)}</ul>)}</div></Page>;
 }
