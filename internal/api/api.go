@@ -59,6 +59,9 @@ func New(bg context.Context, cfg *config.Config, db *store.DB, a *auth.Auth, st 
 	public.HandleFunc("GET /auth/nuni/login", a.Login)
 	public.HandleFunc("GET /auth/nuni/callback", a.Callback)
 	public.HandleFunc("GET /favicon.svg", s.static)
+	// 홈 화면에 추가할 때 휴대전화가 로그인 정보 없이 받아 간다
+	public.HandleFunc("GET /app.webmanifest", s.static)
+	public.HandleFunc("GET /icons/", s.icon)
 
 	s.workerRoutes(public)
 
@@ -118,7 +121,7 @@ func securityHeaders(h http.Header, secure bool) {
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
 	// wasm-unsafe-eval: 스캔 교재의 JPEG2000·JBIG2 그림을 PDF.js 가 WebAssembly 로 푼다
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	if secure {
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 	}

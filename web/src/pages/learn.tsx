@@ -2,14 +2,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, get, useGet } from "../lib/api";
 import { clock, duration } from "../lib/format";
+import { usePhone } from "../lib/phone";
 import { usePlayer } from "../lib/use-player";
 import type { Layout, Lesson, LessonDocument, Link as ScoreLink, Note, PieceDetail } from "../lib/types";
 import { useSession } from "../app";
-import { Controls } from "../components/controls";
+import { Controls, PhoneControls } from "../components/controls";
 import { lessonLabel } from "../components/lesson-row";
 import { NotesPanel } from "../components/notes";
 import { closePdf, PdfView } from "../components/pdf-view";
-import { Confirm, Failed, Loading, Star, useTitle } from "../components/ui";
+import { Confirm, Failed, Icon, Loading, Modal, Star, useTitle } from "../components/ui";
 import { clipPath, isClip } from "../practice/follow";
 import { LinkModal } from "./piece";
 
@@ -27,7 +28,7 @@ const layouts: [Layout, string][] = [["split", "나란히"], ["video", "영상"]
 type Tab = "score" | "practice" | "notes" | "list";
 
 function Study({ lesson }: { lesson: Lesson }) {
-  const { settings, saveSettings } = useSession(), nav = useNavigate();
+  const { settings, saveSettings } = useSession(), nav = useNavigate(), phone = usePhone();
   const [params] = useSearchParams();
   const t = params.get("t"), e = params.get("e"), num = (v: string | null) => (v !== null && /^\d+$/.test(v) ? Number(v) : null);
   // 연습 화면에서 온 경우에만 돌아갈 단추를 보인다. 이 사이트 안의 주소만 받는다
@@ -124,12 +125,29 @@ function Study({ lesson }: { lesson: Lesson }) {
   const status = { saved: "", saving: "", unsaved: "저장하지 못했습니다" }[p.saveState];
   const v = lesson.video;
 
+  const sources = <>{playable.map((l) => <button key={l.score_id} className="chip chip-small flex-none" aria-pressed={sheetId === l.score_id} onClick={() => setSource(l.score_id!)}>{playable.length > 1 ? l.piece_title : "연주용 악보"}</button>)}
+                  {docs.data?.map((d, i) => <button key={d.id} className="chip chip-small flex-none" aria-pressed={!sheetId && docIndex === i} onClick={() => { setDocIndex(i); setSource("book"); }}>{docs.data!.length > 1 ? `교재 ${d.start_page}~${d.end_page}쪽` : "교재"}</button>)}</>;
   const go = (l: Lesson | undefined, label: string) => l
     ? <Link className="btn btn-small" to={`/learn/${l.id}`} title={l.title}>{label}</Link>
     : <button className="btn btn-small" disabled>{label}</button>;
 
   return (
     <>
+      {phone ? <>
+        <header className="learn-bar appbar" style={{ paddingInline: 8 }}>
+          <Link to={`/lessons?course=${lesson.course_id}`} className="iconbtn" aria-label="강의 목록"><Icon name="back" /></Link>
+          <h1 className="text-[17px]">{lesson.title}</h1>
+          {status && <button className="btn btn-small badge-warn flex-none" onClick={p.save}>저장 다시</button>}
+          {practice && <Link className="btn btn-small btn-primary flex-none" to={practice}>연습으로</Link>}
+          <button className="iconbtn" aria-label="강의 화면 설정" onClick={() => setActionsAt(true)}><Icon name="more" size={26} /></button>
+        </header>
+        {actionsAt && <Modal title={lesson.title} onClose={() => setActionsAt(false)}><div className="grid gap-5">
+          <div><p className="mb-2 font-medium">화면 배치</p><div className="grid grid-cols-2 gap-2" role="group" aria-label="화면 배치">{layouts.map(([k, label]) => <button key={k} className="chip min-h-12 rounded-xl" aria-pressed={layout === k} onClick={() => { setLayout(k); setActionsAt(false); }}>{({ split: "영상과 악보", video: "영상만", score: "악보 크게", score_only: "악보만 (소리는 계속)" } as Record<Layout, string>)[k] ?? label}</button>)}</div></div>
+          <div className="grid grid-cols-2 gap-2"><button className="btn" onClick={() => p.mark({ favorite: !p.progress.favorite })}>{p.progress.favorite ? "★ 즐겨찾기 빼기" : "☆ 즐겨찾기"}</button><button className="btn" aria-pressed={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })}>{p.progress.completed ? "완료 취소" : "완료로 표시"}</button>{v && <button className="btn" onClick={() => { setActionsAt(false); p.fullscreen(); }}>영상 전체화면</button>}<Link className="btn" to={`/videos?lesson=${lesson.id}`}>연주 구간</Link></div>
+          <div className="grid gap-2">{next && <Link className="btn justify-between" to={`/learn/${next.id}`}><span className="truncate">다음: {next.title}</span><Icon name="right" size={18} /></Link>}{prev && <Link className="btn justify-between" to={`/learn/${prev.id}`}><span className="truncate">이전: {prev.title}</span><Icon name="right" size={18} /></Link>}</div>
+          <p className="text-sm text-muted">{Math.floor(p.progress.percent)}% 시청 · 실제 연습 {duration(p.progress.practice_ms)}</p>
+        </div></Modal>}
+      </> : <>
       <header className="learn-bar flex h-[52px] items-center gap-2 border-b border-line px-2">
         <Link to={`/lessons?course=${lesson.course_id}`} className="grid size-11 flex-none place-items-center rounded-xl text-xl hover:bg-tint" aria-label="강의 목록">←</Link>
         <h1 className="min-w-0 flex-1 truncate text-base">{lesson.title}</h1>
@@ -148,6 +166,7 @@ function Study({ lesson }: { lesson: Lesson }) {
           <div className="grid grid-cols-2 gap-2">{go(prev, "이전 강의")}{go(next, "다음 강의")}</div>
         </div>
       )}
+      </>}
       <main ref={root} className={`learn ${expanded ? "expanded" : ""}`} data-layout={layout} style={{ "--split": `${split}%` } as CSSProperties}>
         <section className="stage" aria-label="영상">
           <div className="screen">
@@ -172,7 +191,7 @@ function Study({ lesson }: { lesson: Lesson }) {
               </div>
             )}
           </div>
-          {v && <Controls p={p} onNote={note} />}
+          {v && (phone ? <PhoneControls p={p} onNote={note} onMore={() => setActionsAt(true)} /> : <Controls p={p} onNote={note} />)}
           <div className="roomy hidden flex-none flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 text-sm text-muted lg:flex">
             <span>{Math.floor(p.progress.percent)}% 시청</span>
             <span>실제 연습 {duration(p.progress.practice_ms)}</span>
@@ -183,20 +202,17 @@ function Study({ lesson }: { lesson: Lesson }) {
         <div className="splitter" role="separator" aria-orientation="vertical" aria-label="영상과 교재 너비" aria-valuenow={split} aria-valuemin={25} aria-valuemax={75} tabIndex={0} title="두 번 누르면 처음 너비로 돌아갑니다"
           onPointerDown={drag} onDoubleClick={() => nudge(55)} onKeyDown={(e) => { if (e.key === "ArrowLeft") nudge(split - 2); if (e.key === "ArrowRight") nudge(split + 2); if (e.key === "Home") nudge(55); }} />
         <section ref={panel} className="panel" aria-label="교재와 메모">
-          <div className="flex flex-none items-center gap-1 border-b border-line p-1.5" role="tablist">
+          <div className={phone ? "seg" : "flex flex-none items-center gap-1 border-b border-line p-1.5"} role="tablist">
             {([["score", "악보"], ["practice", "연습"], ["notes", `메모${notes.data?.length ? ` ${notes.data.length}` : ""}`], ["list", "목록"]] as [Tab, string][]).map(([k, label]) => (
-              <button key={k} role="tab" id={`tab-${k}`} aria-controls={`panel-${k}`} aria-selected={tab === k} className="chip max-[380px]:px-2.5" onClick={() => setTab(k)}>{label}</button>
+              <button key={k} role="tab" id={`tab-${k}`} aria-controls={`panel-${k}`} aria-selected={tab === k} className={phone ? "" : "chip max-[380px]:px-2.5"} onClick={() => setTab(k)}>{label}</button>
             ))}
-            <span className="ml-auto lg:hidden"><CompleteButton done={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })} /></span>
+            {!phone && <span className="ml-auto lg:hidden"><CompleteButton done={p.progress.completed} onClick={() => p.mark({ complete: !p.progress.completed })} /></span>}
           </div>
           <div className="panel-body" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
             {tab === "score" && playable.length > 0 && (
               <div className="flex h-full flex-col">
-                {(doc || playable.length > 1) && <div className="flex flex-none gap-1.5 overflow-x-auto border-b border-line p-1.5" role="group" aria-label="볼 악보">
-                  {playable.map((l) => <button key={l.score_id} className="chip chip-small flex-none" aria-pressed={sheetId === l.score_id} onClick={() => setSource(l.score_id!)}>{playable.length > 1 ? l.piece_title : "연주용 악보"}</button>)}
-                  {docs.data?.map((d, i) => <button key={d.id} className="chip chip-small flex-none" aria-pressed={!sheetId && docIndex === i} onClick={() => { setDocIndex(i); setSource("book"); }}>{docs.data!.length > 1 ? `교재 ${d.start_page}~${d.end_page}쪽` : "교재"}</button>)}
-                </div>}
-                <div className="min-h-0 flex-1">{sheetId ? <Suspense fallback={<div className="p-4"><Loading /></div>}><LessonSheet key={sheetId} scoreId={sheetId} lessonId={lesson.id} clips={clips.filter((c) => c.score_id === sheetId)} now={p.now} playing={p.playing} seek={seekMs} /></Suspense>
+                {(phone ? !sheetId : doc || playable.length > 1) && <div className="flex flex-none gap-1.5 overflow-x-auto border-b border-line p-1.5" role="group" aria-label="볼 악보">{sources}</div>}
+                <div className="min-h-0 flex-1">{sheetId ? <Suspense fallback={<div className="p-4"><Loading /></div>}><LessonSheet key={sheetId} scoreId={sheetId} lessonId={lesson.id} clips={clips.filter((c) => c.score_id === sheetId)} now={p.now} playing={p.playing} seek={seekMs} lead={phone ? sources : undefined} /></Suspense>
                   : doc && <PdfView documentId={doc.document_id} pageCount={doc.page_count} page={page} onPage={setPage} start={doc.start_page} score={doc.score_page} expanded={expanded || full} onExpand={expand} />}</div>
               </div>
             )}

@@ -1,3 +1,4 @@
+import { usePhone } from "../lib/phone";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { uploadFile } from "../audio/recorder";
@@ -14,6 +15,7 @@ const kindName: Record<Kind, string> = { pdf: "PDF", image: "사진", musicxml: 
 interface Item { key: string; file: File; kind: Kind; view: FileView; url: string; group: number }
 /** 이미지는 여러 장을 한 악보로 묶고, 나머지는 파일마다 악보 하나로 만든다 */
 export function UploadPage() {
+  const phone = usePhone();
   const nav = useNavigate(), [params] = useSearchParams();
   const pieces = useGet<Piece[]>("/pieces");
   const [items, setItems] = useState<Item[]>([]), [error, setError] = useState(""), [busy, setBusy] = useState<{ at: string; p: number } | null>(null);
@@ -59,9 +61,9 @@ export function UploadPage() {
   return (
     <Page title="악보 등록">
       <div className={`grid place-items-center rounded-2xl border-2 border-dashed p-8 text-center ${over ? "border-blue bg-blue-soft" : "border-[#c9d0dc]"}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
-        <p className="font-semibold">PDF, 사진(JPG, PNG), MusicXML, MIDI 파일을 놓거나 고르세요</p>
+        <p className="font-semibold">{phone ? "PDF, 사진, MusicXML, MIDI 악보를 올립니다" : "PDF, 사진(JPG, PNG), MusicXML, MIDI 파일을 놓거나 고르세요"}</p>
         <p className="mt-1 text-sm text-muted">사진은 여러 장을 한 악보로 묶습니다. 원본은 바꾸지 않고 내 자료로만 저장합니다.</p>
-        <button className="btn btn-primary mt-4" onClick={() => input.current?.click()}>파일 고르기</button>
+        {phone ? <div className="mt-4 grid w-full grid-cols-2 gap-2"><label className="btn btn-primary">사진 찍기<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files!); e.target.value = ""; }} /></label><button className="btn" onClick={() => input.current?.click()}>파일 고르기</button></div> : <button className="btn btn-primary mt-4" onClick={() => input.current?.click()}>파일 고르기</button>}
         <input ref={input} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.musicxml,.xml,.mxl,.mid,.midi" onChange={(e) => { add(e.target.files!); e.target.value = ""; }} />
         {!items.length && <button className="mt-4 text-sm font-semibold text-blue-dark underline" onClick={() => void sample()}>악보가 없다면 연습용 악보로 시작하기</button>}
       </div>

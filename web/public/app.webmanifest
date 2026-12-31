@@ -1,0 +1,21 @@
+{
+  "name": "누니 뮤직 해금",
+  "short_name": "해금",
+  "lang": "ko",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "조율", "url": "/basics?tab=tune" },
+    { "name": "메트로놈", "url": "/basics?tab=metronome" },
+    { "name": "악보실", "url": "/scores" }
+  ]
+}

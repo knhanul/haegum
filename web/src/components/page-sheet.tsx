@@ -16,6 +16,8 @@ import { useTransport } from "../practice/use-transport";
 import { Fingerboard } from "./fingerboard";
 import { closePdf, PdfView } from "./pdf-view";
 import { PitchMeter } from "./pitch-meter";
+import { BenchPanel, Pill } from "./tool";
+import { usePhone } from "../lib/phone";
 import { Chips, Failed, Icon, Loading, Stepper, useTitle } from "./ui";
 import { clock } from "../lib/format";
 
@@ -39,7 +41,7 @@ export function ImagePage({ file, zoom, overlay, onPoint }: { file: ScoreFile; z
 type Tab = "play" | "pitch" | "finger" | "lesson" | "memo";
 /** 아직 연주용으로 바꾸지 않은 악보. 시간 정보가 없으므로 소리와 악보를 맞추지 않는다 */
 export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
-  const pf = usePrefs(), nav = useNavigate();
+  const phone = usePhone(), pf = usePrefs(), nav = useNavigate();
   const first = row.start_page ?? 1, fileList = row.files, isPdf = row.format === "pdf", images = row.format === "image";
   const [page, setPage] = useState(images ? 1 : first), [zoom, setZoom] = useState(1);
   const [tab, setTab] = useState<Tab>("play"), [panel, setPanel] = useState(() => innerWidth >= 900);
@@ -78,13 +80,18 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
   const overlay = useMemo(() => <>{pins.filter((a) => a.anchor.x !== undefined).map((a) => <span key={a.id} className="absolute max-w-48 -translate-x-2 rounded bg-[#fff0d0] px-2 py-0.5 text-sm font-semibold text-[#7a4d00] shadow" style={{ left: `${a.anchor.x! * 100}%`, top: `${a.anchor.y! * 100}%` }}>{a.data.v}</span>)}{pin && <span className="absolute size-4 -translate-1/2 rounded-full border-2 border-white bg-loop shadow" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} />}</>, [pins, pin]);
   const docId = row.document_id ?? (fileList[0] ? `file:${fileList[0].file_id}` : "");
   return (
-    <div className="bench" data-panel={panel ? "open" : "closed"}>
+    <div className="bench" data-panel={panel ? "open" : "closed"} data-playing={phone && st.state === "playing" ? "yes" : undefined}>
       <header className="bench-top">
-        <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => nav(`/pieces/${piece.id}`)}>←</button>
+        <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => nav(`/pieces/${piece.id}`)}>{phone ? <Icon name="back" /> : "←"}</button>
         <h1 className="min-w-0 flex-1 truncate text-base sm:text-lg">{piece.title} <span className="text-sm font-medium text-muted">{editionName(row.edition)}</span></h1>
         {row.notation === "jeonggan" ? <Link className="btn btn-small" to={`/pieces/${piece.id}#jeonggan`}>정간보로 옮기기</Link> : row.format !== "midi" && <Link className="btn btn-small btn-primary" to={`/convert/${row.id}`}>연주용으로 변환</Link>}
-        <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" /></button>
+        {!phone && <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" /></button>}
       </header>
+      {phone && <nav className="bench-chips strip" aria-label="연습 설정">
+        <Pill name="빠르기" onClick={() => { setTab("play"); setPanel(true); }}>{String(m.bpm)}</Pill>
+        <Pill name="소리" onClick={() => { setTab("play"); setPanel(true); }}>{j?.name ?? `메트로놈 ${m.beats}/${m.unit}`}</Pill>
+        <button className="pill" onClick={() => { log.round(m.bpm); setMsg("한 번 끝까지 켠 것으로 적었습니다."); }}>한 번 마침</button>
+      </nav>}
       <section className="bench-sheet" aria-label="악보">
         {isPdf && docId ? <PdfView documentId={docId} pageCount={row.document_id ? row.page_count : null} page={page} onPage={setPage} score={first} expanded={false} onExpand={() => setPanel(!panel)} overlay={overlay} onPoint={tab === "memo" && panel ? (x, y) => setPin({ x, y }) : undefined} />
           : images && fileList[page - 1] ? <div className="flex h-full flex-col"><div className="flex flex-none items-center justify-center gap-2 border-b border-line py-1"><button className="iconbtn" aria-label="이전 쪽" disabled={page <= 1} onClick={() => go(-1)}>‹</button><span className="tabular-nums">{page} / {fileList.length}</span><button className="iconbtn" aria-label="다음 쪽" disabled={page >= fileList.length} onClick={() => go(1)}>›</button><button className="iconbtn" aria-label="축소" onClick={() => setZoom(Math.max(0.4, zoom - 0.2))}>−</button><button className="iconbtn" aria-label="확대" onClick={() => setZoom(Math.min(4, zoom + 0.2))}>＋</button></div><div className="min-h-0 flex-1"><ImagePage key={fileList[page - 1].file_id} file={fileList[page - 1]} zoom={zoom} /></div></div>
@@ -92,7 +99,7 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
         {(st.notice || msg) && <p className="absolute inset-x-3 bottom-3 z-10 mx-auto w-fit rounded-xl bg-[#fff0d0] px-4 py-2 text-sm font-semibold text-[#7a4d00]" role="status">{st.notice || msg}</p>}
       </section>
       {panel && (
-        <aside className="bench-panel" aria-label="연습 도구">
+        <BenchPanel onClose={() => setPanel(false)}>
           <div className="flex flex-none gap-0.5 border-b border-line p-1" role="tablist">{([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="h-10 flex-1 rounded-lg text-sm font-semibold text-muted aria-selected:bg-ink aria-selected:text-white" onClick={() => setTab(k)}>{n}</button>)}</div>
           <div className="bench-panel-body grid content-start gap-4" role="tabpanel">
             {tab === "play" && <>
@@ -112,9 +119,15 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
               <ul>{marks.marks.filter((a) => a.anchor.page).map((a) => <li key={a.id} className="flex items-center gap-2 border-b border-line py-1.5 text-sm"><button className="min-w-0 flex-1 text-left" onClick={() => setPage(a.anchor.page!)}>{a.anchor.page}쪽 {a.data.v}</button><button className="iconbtn text-muted" aria-label="메모 지우기" onClick={() => marks.remove(a.id)}>×</button></li>)}</ul>
             </>}
           </div>
-        </aside>
+        </BenchPanel>
       )}
-      <footer className="bench-bar">
+      {phone ? <footer className="bench-bar phone-bar">
+        {st.state === "idle" ? <button className="barbtn" onClick={() => go(-1)}><Icon name="prev" />앞 쪽</button> : <button className="barbtn" onClick={st.stop}><Icon name="stop" />멈춤</button>}
+        <button className="barbtn rec" aria-pressed={recording} onClick={() => void record()}><Icon name="rec" fill={recording} />{recording ? "녹음 중" : "녹음"}</button>
+        <button className="playbtn" aria-label={st.state === "playing" ? "일시정지" : "연습 시작"} onClick={play}><Icon name={st.state === "playing" ? "pause" : "play"} size={32} /></button>
+        <button className="barbtn" onClick={() => go(1)}><Icon name="next" />다음 쪽</button>
+        <button className="barbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" />도구</button>
+      </footer> : <footer className="bench-bar">
         <button className="barbtn" onClick={() => go(-1)}><Icon name="prev" />앞 쪽</button>
         <button className="playbtn" aria-label={st.state === "playing" ? "일시정지" : "연습 시작"} onClick={play}><Icon name={st.state === "playing" ? "pause" : "play"} size={30} /></button>
         <button className="barbtn" onClick={() => go(1)}><Icon name="next" />다음 쪽</button>
@@ -122,7 +135,7 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
         <button className="barbtn rec" aria-pressed={recording} onClick={() => void record()}><Icon name="rec" fill={recording} />{recording ? "녹음 중" : "녹음"}</button>
         <button className="barbtn" onClick={() => { log.round(m.bpm); setMsg("한 번 끝까지 켠 것으로 적었습니다."); }}>한 번<br />마침</button>
         {!drum && st.state === "playing" && <span className="hidden gap-1.5 sm:flex" aria-hidden="true">{Array.from({ length: m.beats }, (_, i) => <i key={i} className={`size-3 rounded-full ${i === beat ? (i ? "bg-blue" : "bg-loop") : "bg-line"}`} />)}</span>}
-      </footer>
+      </footer>}
     </div>
   );
 }

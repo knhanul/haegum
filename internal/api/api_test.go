@@ -78,7 +78,7 @@ func setup(t *testing.T, change ...func(*config.Config)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web := fstest.MapFS{"index.html": {Data: []byte("<title>APP</title>")}, "assets/a.js": {Data: []byte("app code")}, "favicon.svg": {Data: []byte("<svg/>")}}
+	web := fstest.MapFS{"index.html": {Data: []byte("<title>APP</title>")}, "assets/a.js": {Data: []byte("app code")}, "favicon.svg": {Data: []byte("<svg/>")}, "icons/192.png": {Data: []byte("png")}}
 	e.cfg.FilesDir, e.cfg.FilesQuota = filepath.Join(e.cfg.DataDir, "files"), max(e.cfg.FilesQuota, 1<<20)
 	fst, err := files.New(e.cfg, media.CheckWritable)
 	if err != nil {
@@ -404,6 +404,7 @@ func TestSetupMissingLocksEverything(t *testing.T) {
 func TestUnauthenticatedSeesOnlyLogin(t *testing.T) {
 	e := setup(t)
 	for path, want := range map[string]int{
+		"/icons/192.png": 200, "/icons/..%2findex.html": 404, "/icons/..%2fassets/a.js": 404, "/icons/%2e%2e%2findex.html": 404,
 		"/api/v1/auth/me": 401, "/api/v1/dashboard": 401, "/api/v1/nothing": 401, "/assets/a.js": 401, "/pdfjs/x": 401, "/api/v1/admin/storage/files": 401,
 		"/api/v1/documents/" + uuid.NewString() + "/content": 401, "/login": 200, "/favicon.svg": 200, "/healthz": 200,
 	} {

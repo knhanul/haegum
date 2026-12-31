@@ -1,5 +1,5 @@
-import { createContext, lazy, Suspense, use, useEffect, useState } from "react";
-import { BrowserRouter, NavLink, Outlet, Route, Routes } from "react-router";
+import { createContext, lazy, Suspense, use, useEffect, useLayoutEffect, useState } from "react";
+import { BrowserRouter, Link, NavLink, Outlet, Route, Routes, useLocation, useNavigationType } from "react-router";
 import { api, get, loadMe, sessionLost } from "./lib/api";
 import type { Me, Settings } from "./lib/types";
 import { Failed, Icon, Loading, Page } from "./components/ui";
@@ -9,6 +9,7 @@ import { Journal } from "./pages/journal";
 import { Library } from "./pages/library";
 import { RoutineBand } from "./components/routine-band";
 import { loadPrefs } from "./lib/prefs";
+import { usePhone } from "./lib/phone";
 import { flushLogs } from "./practice/log";
 
 // PDF.js, 악보 그리기, 피아노 음원은 크기가 커서 쓰는 화면을 열 때만 받는다
@@ -118,7 +119,38 @@ export function App() {
 
 const menu = [["/", "홈"], ["/basics", "기초연습"], ["/scores", "악보실"], ["/lessons", "강의실"], ["/journal", "연습일지"]];
 
+/** 휴대전화 아래쪽 메뉴. 곡이나 녹음처럼 안으로 들어간 화면에서도 어디에 있는지 보인다 */
+const bottom = [["/", "홈", "home", /^\/$/], ["/basics", "기초연습", "basics", /^\/basics/], ["/scores", "악보실", "score", /^\/(scores|pieces)/], ["/lessons", "강의실", "lesson", /^\/(lessons|videos)/], ["/journal", "일지", "journal", /^\/(journal|my|recordings)/]] as const;
+function TabBar() {
+  const { pathname } = useLocation();
+  return (
+    <nav className="tabbar" aria-label="메뉴">
+      {bottom.map(([to, label, icon, at]) => <Link key={to} to={to} aria-current={at.test(pathname) ? "page" : undefined}><Icon name={icon} size={24} />{label}</Link>)}
+    </nav>
+  );
+}
+
+const spots = new Map<string, number>();
+/** 새 화면은 맨 위부터, 뒤로 가면 보던 자리부터 보인다. 목록은 늦게 오므로 길어질 때까지 잠깐 기다린다 */
+function useSpot() {
+  const { key, pathname } = useLocation(), type = useNavigationType();
+  useLayoutEffect(() => {
+    const to = type === "POP" ? spots.get(key) ?? 0 : 0, end = performance.now() + 2000;
+    let id = 0, busy = false;
+    const f = () => { scrollTo(0, to); busy = Math.abs(scrollY - to) > 2 && performance.now() < end; if (busy) id = requestAnimationFrame(f); };
+    if (type !== "REPLACE") f();
+    const keep = () => { if (!busy) spots.set(key, scrollY); }, touch = () => { cancelAnimationFrame(id); busy = false; }; // 되돌리는 동안의 짧은 화면은 기억하지 않는다
+    addEventListener("scrollend", keep); addEventListener("touchstart", touch, { passive: true });
+    return () => { cancelAnimationFrame(id); removeEventListener("scrollend", keep); removeEventListener("touchstart", touch); };
+  }, [key, pathname]);
+}
+function PhoneShell() {
+  useSpot();
+  return <><Outlet /><TabBar /></>;
+}
+
 function Shell() {
+  if (usePhone()) return <PhoneShell />;
   return (
     <>
       <header className="sticky top-[var(--band,0px)] z-20 border-b border-line bg-white">

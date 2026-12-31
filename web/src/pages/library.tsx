@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Failed, Loading, Page, Star } from "../components/ui";
+import { Failed, Icon, Loading, Page, Star } from "../components/ui";
 import { api, useGet } from "../lib/api";
+import { usePhone } from "../lib/phone";
 import { plain } from "../lib/format";
+import { lastUrl } from "../practice/last";
 import type { AdminFile, Piece } from "../lib/types";
 
 export function setPiece(list: Piece[], id: string, p: Partial<Piece>) { return list.map((x) => (x.id === id ? { ...x, ...p } : x)); }
@@ -14,6 +16,7 @@ export const statusOf = (p: Piece): [string, string] | null => (p.converting ? [
 export const notationName: Record<string, string> = { staff: "오선보", jeonggan: "정간보" };
 
 export function Library() {
+  const phone = usePhone();
   const { data, error, reload, set } = useGet<Piece[]>("/pieces");
   const books = useGet<AdminFile[]>("/admin/storage/files?kind=document");
   const [params, setParams] = useSearchParams();
@@ -29,9 +32,9 @@ export function Library() {
   const fav = async (p: Piece) => { setFailed(""); set(setPiece(data!, p.id, { favorite: !p.favorite })); try { await api("PATCH", `/pieces/${p.id}`, { favorite: !p.favorite }); } catch (e) { setFailed((e as Error).message); reload(); } };
   const used = pickers.filter(([k]) => params.get(k)).length;
   return (
-    <Page title="악보실" actions={<Link className="btn btn-primary" to="/scores/new">악보 등록</Link>}>
+    <Page title="악보실" actions={phone ? <Link className="btn btn-small btn-primary" to="/scores/new"><Icon name="plus" size={18} />등록</Link> : <Link className="btn btn-primary" to="/scores/new">악보 등록</Link>}>
       <input className="field" type="search" placeholder="곡명, 작곡가, 태그로 찾기" aria-label="곡 찾기" value={q} onChange={(e) => put("q", e.target.value)} />
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="보기">
+      <div className="strip mt-3 flex gap-2 overflow-x-auto pb-1 phone:-mx-4 phone:px-4" role="group" aria-label="보기">
         {views.map(([k, name, f]) => { const n = data?.filter(f).length ?? 0; return (n > 0 || k === view || ["all", "mine"].includes(k)) && <button key={k} className="chip flex-none" aria-pressed={view === k} onClick={() => put("view", k === "all" ? "" : k)}>{name} <span className="font-medium opacity-70">{n}</span></button>; })}
         <button className="btn btn-small flex-none" aria-expanded={more} onClick={() => setMore(!more)}>자세히{used ? ` ${used}` : ""}</button>
       </div>
@@ -40,7 +43,14 @@ export function Library() {
       {!data && !error && <div className="mt-4"><Loading /></div>}
       {data && (
         <ul className="mt-4 border-t border-line">
-          {shown.map((p) => { const st = statusOf(p); return (
+          {shown.map((p) => { const st = statusOf(p); return phone ? (
+            <li key={p.id} className="flex items-center gap-2 border-b border-line">
+              <Link className="min-w-0 flex-1 py-3.5" to={`/pieces/${p.id}`}>
+                <span className="flex items-center gap-1.5">{p.favorite && <span className="text-[#f59f00]" aria-label="즐겨찾기">★</span>}<span className="truncate text-[17px] font-semibold">{p.title}</span>{st && st[0] !== "연주 가능" && <span className={st[1]}>{st[0]}</span>}</span>
+                <span className="block truncate text-sm text-muted">{[p.practicing && "연습 중", p.composer, p.genre, p.notations.split(",").map((x) => notationName[x]).filter(Boolean).join("·"), p.lesson_count && `강의 ${p.lesson_count}개`, !p.shared && "내 악보"].filter(Boolean).join(" · ")}</span>
+              </Link>
+              {p.state.last && <Link className="grid size-12 flex-none place-items-center rounded-full bg-blue-soft text-blue-dark" aria-label={`${p.title} 이어서 연습`} to={lastUrl(p)}><Icon name="play" size={22} /></Link>}
+            </li>) : (
             <li key={p.id} className="flex items-center gap-1 border-b border-line">
               <Star on={p.favorite} onClick={() => void fav(p)} />
               <Link className="min-w-0 flex-1 rounded-xl py-3 hover:bg-tint" to={`/pieces/${p.id}`}>

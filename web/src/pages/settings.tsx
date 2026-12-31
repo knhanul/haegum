@@ -3,7 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import { api, get, useGet } from "../lib/api";
 import { bytes, clock, plain, when } from "../lib/format";
 import type { AdminFile, Course, Lesson, LessonDocument, ScanItem, ScanRun, StorageStatus, Suggestion } from "../lib/types";
-import { Failed, Loading, Page } from "../components/ui";
+import { usePhone } from "../lib/phone";
+import { Failed, Icon, Loading, Page } from "../components/ui";
 import { lessonLabel } from "../components/lesson-row";
 import { useSession } from "../app";
 import { ConverterSettings, HaegumSettings, KeySettings, SoundSettings, Trash } from "./settings-practice";
@@ -18,9 +19,16 @@ export function SettingsPage() {
   const [version, setVersion] = useState(0); // 스캔이나 편집 뒤에 아래 목록을 다시 읽는다
   const changed = () => setVersion((v) => v + 1);
   const tab = params.get("lesson") ? "library" : tabs.some(([k]) => k === params.get("tab")) ? params.get("tab")! : "sound";
+  const phone = usePhone(), list = phone && !params.get("tab") && !params.get("lesson");
+  if (list) return (
+    <Page title="설정" back="/">
+      <ul className="overflow-hidden rounded-2xl bg-tint">{tabs.map(([k, n]) => <li key={k} className="border-b border-line last:border-0"><Link className="flex min-h-14 items-center gap-3 px-4 active:bg-blue-soft" to={`/settings?tab=${k}`}><span className="flex-1 font-semibold">{n}</span><span className="text-muted"><Icon name="right" size={18} /></span></Link></li>)}</ul>
+      <Link className="btn mt-4 w-full" to="/videos">동영상 관리</Link>
+    </Page>
+  );
   return (
-    <Page title="설정">
-      <div className="mb-8 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>
+    <Page title={phone ? tabs.find(([k]) => k === tab)![1] : "설정"} back="/settings">
+      {!phone && <div className="mb-8 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>}
       {tab === "sound" && <SoundSettings />}{tab === "haegum" && <HaegumSettings />}{tab === "keys" && <KeySettings />}{tab === "trash" && <Trash />}{tab === "convert" && <ConverterSettings />}
       {tab === "library" && <div className="grid gap-12">
         <p className="-mb-6 flex flex-wrap items-center gap-2 text-muted">연주 구간을 정하거나 강의별 악보를 넣으려면 <Link className="btn btn-small" to="/videos">동영상 관리</Link></p>
