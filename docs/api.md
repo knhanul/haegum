@@ -63,6 +63,8 @@
 
 ## 원본 전송
 
+`GET`·`HEAD` `/videos/{id}/hls/{master.m3u8|720.m3u8|480.m3u8|720.mp4|480.mp4}` 스마트폰용 변환본. 없으면 404
+
 `GET`·`HEAD` `/videos/{id}/stream`, `/documents/{id}/content`
 
 - `Accept-Ranges: bytes`, `Cache-Control: private, no-store`, 형식은 `video/mp4` 또는 `application/pdf`.

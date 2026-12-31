@@ -25,6 +25,7 @@ var ErrChanged = errors.New("file changed since scan")
 type File struct {
 	ID, Path, ContentType string
 	Size, MtimeMS         int64
+	Derived               bool // 변환본. 스캔 기록과 견주지 않는다
 }
 
 type Streamer struct {
@@ -52,7 +53,7 @@ func (s *Streamer) Serve(w http.ResponseWriter, r *http.Request, f File) error {
 	}
 	// 읽기가 멈춰 있으면 Close 도 기다릴 수 있으므로 응답을 붙잡지 않는다
 	defer func() { go o.f.Close() }()
-	if !library.SameVersion(o.info.Size(), o.info.ModTime().UnixMilli(), f.Size, f.MtimeMS) {
+	if !f.Derived && !library.SameVersion(o.info.Size(), o.info.ModTime().UnixMilli(), f.Size, f.MtimeMS) {
 		return ErrChanged
 	}
 	h := w.Header()

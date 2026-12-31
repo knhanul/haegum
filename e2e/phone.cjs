@@ -52,6 +52,45 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await btn("멈춤").tap();
   });
 
+  await step("휴대전화: 변환본으로 재생하고, 화질을 바꿔도 보던 자리에서 이어짐", async () => {
+    const v = p.locator("video"), at = () => v.evaluate((e) => e.currentTime), asked = [];
+    const watch = (r) => { const m = r.url().match(/videos\/[^/]+\/(.+)$/); if (m) asked.push(m[1]); };
+    p.on("request", watch);
+    const playing = (what) => until(() => v.evaluate((e) => !e.paused && e.readyState > 2 && e.currentTime > 0), what);
+    await go(`/learn/${lesson.id}`);
+    await btn("재생").tap();
+    await playing("변환본 재생");
+    assert(asked.includes("hls/master.m3u8") && !asked.includes("stream"), "원본을 받으면 안 됨: " + asked);
+    assert.equal(await v.evaluate((e) => Math.round(e.duration)), 20);
+    assert([480, 720].includes(await v.evaluate((e) => e.videoHeight)));
+    await v.evaluate((e) => { e.currentTime = 9; });
+    await until(async () => (await at()) > 9.3, "이동 뒤 재생");
+    for (const [name, h, url] of [["데이터 절약", 480, "hls/480.m3u8"], ["원본", 720, "stream"], ["고화질", 720, "hls/720.m3u8"]]) {
+      const before = await at();
+      asked.length = 0;
+      await btn("강의 화면 설정").tap();
+      await p.getByRole("group", { name: "화질" }).getByRole("button", { name, exact: true }).tap();
+      await playing(name);
+      assert(asked.includes(url), name + ": " + asked);
+      assert.equal(await v.evaluate((e) => e.videoHeight), h);
+      const now = await at();
+      assert(now >= before - 0.5 && now < before + 4, `${name}: ${before} → ${now}`);
+    }
+    await btn("강의 화면 설정").tap();
+    await sleep(300);
+    await shot(p, "85-quality");
+    await p.getByRole("group", { name: "화질" }).getByRole("button", { name: "자동", exact: true }).tap();
+    await playing("자동");
+    // 변환하지 않은 강의는 원본으로
+    asked.length = 0;
+    await go(`/learn/${lessons.find((l) => l.course_title === "고급").id}`);
+    await btn("재생").tap();
+    await playing("원본 대신 재생");
+    assert(asked.includes("stream"));
+    p.off("request", watch);
+    await go("/");
+  });
+
   await step("휴대전화: 악보 등록하고 곡 화면에서 연습 시작", async () => {
     await tab("악보실").tap();
     await p.getByRole("link", { name: "등록", exact: true }).tap();

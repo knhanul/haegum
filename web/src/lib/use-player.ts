@@ -4,13 +4,14 @@ import { loopTarget, MIN_LOOP, noLoop, outside, setA, setB, type Loop } from "./
 import { ProgressSaver, type SaveState } from "./saver";
 import { WatchTracker } from "./tracker";
 import type { Lesson, Progress } from "./types";
+import { useVideoSource, type Quality } from "./video-source";
 
 const SAVE_EVERY = 5000;
 
 /** 한 강의의 재생, 반복, 기록 저장. 강의가 바뀌면 이 훅을 쓰는 화면을 새로 만든다 */
 export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: number, endMs: number | null = null, loopMs: number | null = null) {
   const video = useRef<HTMLVideoElement>(null);
-  const src = lesson.video ? `/api/v1/videos/${lesson.video.id}/stream` : undefined;
+  const source = useVideoSource(video, lesson.video?.id, () => void failed()), { src, stream } = source;
   const saved = lesson.progress;
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -30,6 +31,8 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
   const selfSeek = useRef(false); // 반복이나 이어보기처럼 사용자가 하지 않은 이동
   const restore = useRef(time); // 불러온 뒤 옮겨 갈 위치. 오류 뒤 재시도에서도 쓴다
   const ready = useRef(false);
+  const wanted = useRef(false); // 아직 재생할 수 없을 때 누른 재생. 준비되면 시작한다
+  const switching = useRef(false); // 화질을 바꾸는 중. 이어보기 안내를 다시 띄우지 않는다
   const tracker = useRef(new WatchTracker());
   const saver = useRef<ProgressSaver>(null);
 
@@ -107,9 +110,10 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
     const v = video.current;
     // 영상 끝에서 재생하면 브라우저가 0초로 옮긴다. 반복 중이면 그 전에 A 로 간다
     if (v?.ended && loopRef.current.on) jump(loopRef.current.a!);
+    if (!ready.current) { wanted.current = true; setWaiting(true); }
     v?.play().catch((e: Error) => { if (e.name === "NotAllowedError") setNotice("재생 버튼을 한 번 더 눌러 주세요."); });
   }, [jump]);
-  const toggle = useCallback(() => { const v = video.current; if (v) { if (v.paused) play(); else v.pause(); } }, [play]);
+  const toggle = useCallback(() => { const v = video.current; if (!v) return; if (v.paused && !wanted.current) play(); else { if (wanted.current) { wanted.current = false; setWaiting(false); } v.pause(); } }, [play]);
 
   const setRate = useCallback((r: number) => {
     sample();
@@ -140,12 +144,32 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
     void saver.current?.resolve(useOther ? c.position_ms : video.current!.currentTime * 1000);
   }, [conflict, jump]);
 
-  const retry = useCallback(() => {
-    const v = video.current!;
-    setError("");
+  const { reload, setQuality: setSource } = source;
+  const retry = useCallback(() => { setError(""); ready.current = false; reload(); }, [reload]);
+  /** 보던 자리에서 화질만 바꾼다 */
+  const setQuality = useCallback((q: Quality) => {
+    const v = video.current;
+    if (!v || q === source.quality) return;
+    wanted.current = wanted.current || !v.paused;
+    if (ready.current) { sample(); void save(); restore.current = v.currentTime; switching.current = true; }
+    v.pause();
     ready.current = false;
-    v.load();
-  }, []);
+    setError("");
+    setWaiting(wanted.current);
+    setSource(q);
+  }, [sample, save, setSource, source.quality]);
+  // 재생하지 못한 까닭을 서버에 물어 알려 준다
+  async function failed() {
+    const code = video.current?.error?.code;
+    if (!stream) return;
+    setPlaying(false); setWaiting(false);
+    wanted.current = false;
+    ready.current = false; // 지금 위치를 0 으로 저장하지 않는다. restore 에 마지막 위치가 있다
+    const res = await fetch(stream, { headers: { range: "bytes=0-0" } }).catch(() => null);
+    if (!res) setError("서버에 연결할 수 없습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.");
+    else if (!res.ok) setError((await errorOf(res)).message);
+    else setError(code && code >= 3 ? "이 브라우저에서 재생할 수 없는 영상입니다. 원본은 그대로 있습니다." : "영상을 받는 중 연결이 끊겼습니다.");
+  }
 
   const props = {
     ref: video, src, playsInline: true, preload: "metadata" as const,
@@ -155,8 +179,10 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
       v.playbackRate = rateRef.current;
       let to = restore.current;
       if (startMs === null && !ready.current && to > v.duration - 3) to = 0; // 끝까지 본 강의는 처음부터
-      if (to > 0) { jump(to); setResumed(startMs === null); }
+      if (to > 0) { jump(to); if (!switching.current) setResumed(startMs === null); }
+      switching.current = false;
       ready.current = true;
+      if (wanted.current) { wanted.current = false; play(); }
     },
     onTimeUpdate: () => {
       const v = video.current!;
@@ -196,20 +222,11 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
       const to = loopTarget(loopRef.current, video.current!.duration, true);
       if (to !== null) { jump(to); play(); }
     },
-    onError: async () => {
-      const v = video.current;
-      if (!v?.error || !src) return;
-      setPlaying(false); setWaiting(false);
-      ready.current = false; // 지금 위치를 0 으로 저장하지 않는다. restore 에 마지막 위치가 있다
-      const res = await fetch(src, { headers: { range: "bytes=0-0" } }).catch(() => null);
-      if (!res) setError("서버에 연결할 수 없습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.");
-      else if (!res.ok) setError((await errorOf(res)).message);
-      else setError(v.error.code >= 3 ? "이 브라우저에서 재생할 수 없는 영상입니다. 원본은 그대로 있습니다." : "영상을 받는 중 연결이 끊겼습니다.");
-    },
+    onError: () => { if (src && video.current?.error) void failed(); }, // hls.js 는 스스로 되살린 뒤 안 될 때만 알린다
   };
 
   return {
-    props, playing, waiting, time, length, rate, loop, notice, error, saveState, progress, conflict, resumed,
+    props, quality: source.quality, mobile: source.mobile, setQuality, playing, waiting, time, length, rate, loop, notice, error, saveState, progress, conflict, resumed,
     now: () => Math.round((ready.current ? video.current!.currentTime : restore.current) * 1000),
     seek, toggle, setRate, markA, markB, clearLoop, restartLoop, range, mark, settle, retry, save: () => void saver.current?.flush(),
     restart: () => { setResumed(false); seek(0); }, dismissResumed: () => setResumed(false), fullscreen: () => enterFullscreen(video.current!),

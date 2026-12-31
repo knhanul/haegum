@@ -79,6 +79,17 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	// GET 패턴은 HEAD 도 받는다
 	on("GET /videos/{id}/stream", s.serveMedia(s.db.PlayableVideo, "video/mp4"))
+	on("GET /videos/{id}/hls/{file}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		m, err := s.db.PlayableVideo(r.Context(), r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		f, known := media.MobileFile(m.ID, m.Size, m.MtimeMS, r.PathValue("file"))
+		if !known {
+			return store.ErrNotFound
+		}
+		return s.stream.Serve(w, r, f)
+	})
 	on("GET /documents/{id}/content", s.serveMedia(s.db.DocumentRef, "application/pdf"))
 	on("PUT /documents/{id}/page-count", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		var in struct {

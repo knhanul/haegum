@@ -30,6 +30,22 @@ func (d *DB) PlayableVideo(ctx context.Context, id string) (*MediaRef, error) {
 		SELECT 1 FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.video_id = m.id AND l.enabled = 1 AND c.enabled = 1)`, id)
 }
 
+type MobileSource struct {
+	MediaRef
+	DurationMS int64
+}
+
+// MobileSources 는 스마트폰용으로 변환할 영상을 과정과 강의 차례대로 돌려준다.
+func (d *DB) MobileSources(ctx context.Context) ([]MobileSource, error) {
+	return queryAll(ctx, d, func(r *sql.Rows) (MobileSource, error) {
+		var m MobileSource
+		return m, r.Scan(&m.ID, &m.Path, &m.Size, &m.MtimeMS, &m.DurationMS)
+	}, `SELECT m.id, m.relative_path, m.size_bytes, m.mtime_ms, m.duration_ms FROM media_files m
+		JOIN lessons l ON l.video_id = m.id JOIN courses c ON c.id = l.course_id
+		WHERE m.kind = 'video' AND m.status = 'ok' AND m.duration_ms > 0 AND l.enabled = 1 AND c.enabled = 1
+		GROUP BY m.id ORDER BY min(c.sort_order), min(c.title), min(l.lesson_type = 'performance'), min(l.sort_order), min(l.lesson_no), m.relative_path`)
+}
+
 func (d *DB) DocumentRef(ctx context.Context, id string) (*MediaRef, error) {
 	return queryOne(ctx, d, scanRef, refCols+` WHERE id = ? AND kind = 'document'`, id)
 }
