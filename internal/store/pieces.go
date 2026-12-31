@@ -50,7 +50,8 @@ SELECT p.id, p.owner_id IS NULL, p.title, p.composer, p.form, p.genre, p.level, 
        (SELECT count(DISTINCT lesson_id) FROM lesson_score_links x WHERE x.piece_id = p.id AND (x.user_id IS NULL OR x.user_id = ?1)),
        (SELECT count(*) FROM score_versions v JOIN scores x ON x.id = v.score_id WHERE x.piece_id = p.id AND x.trashed_at IS NULL AND v.owner_id = ?1 AND v.is_current = 1),
        (SELECT count(*) FROM score_versions v JOIN scores x ON x.id = v.score_id WHERE x.piece_id = p.id AND x.trashed_at IS NULL AND v.owner_id = ?1 AND v.is_current = 1 AND v.reviewed = 0),
-       (SELECT count(*) FROM conversion_jobs j JOIN scores x ON x.id = j.score_id WHERE x.piece_id = p.id AND j.user_id = ?1 AND j.state IN ('queued', 'running')),
+       (SELECT count(*) FROM conversion_jobs j JOIN scores x ON x.id = j.score_id WHERE x.piece_id = p.id AND j.user_id = ?1 AND j.state IN ('queued', 'running'))
+       + (SELECT count(*) FROM engine_jobs j JOIN scores x ON x.id = j.score_id WHERE x.piece_id = p.id AND j.user_id = ?1 AND j.kind = 'import' AND j.state IN ('queued', 'running')),
        (SELECT count(*) FROM user_docs u JOIN scores x ON x.id = u.score_id WHERE x.piece_id = p.id AND u.user_id = ?1 AND u.kind = 'jeonggan' AND u.trashed_at IS NULL)
   FROM pieces p LEFT JOIN piece_states s ON s.piece_id = p.id AND s.user_id = ?1
  WHERE (p.owner_id IS NULL OR p.owner_id = ?1)`
@@ -107,10 +108,18 @@ type Score struct {
 	Trashed    *int64       `json:"trashed_at,omitempty"`
 	Files      []*ScoreFile `json:"files"`
 	Job        *Job         `json:"job"`
+
+	SrcFormat    string          `json:"src_format"` // mscz 처럼 변환기를 거친 원본
+	Instrument   string          `json:"instrument"`
+	ArrangedFrom *string         `json:"arranged_from"`
+	Arrange      json.RawMessage `json:"arrange"`
+	Parts        json.RawMessage `json:"parts"`
+	Origin       *string         `json:"origin"` // 지금 판을 만든 방법
+	Engine       *EngineJob      `json:"engine"` // 마지막 원본 변환
 }
 
 const scoreSelect = `
-SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.edition, s.format, s.notation, s.document_id, m.page_count, s.start_page, s.end_page, v.id, v.no, v.reviewed, s.trashed_at
+SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.edition, s.format, s.notation, s.document_id, m.page_count, s.start_page, s.end_page, v.id, v.no, v.reviewed, s.trashed_at, s.src_format, s.instrument, s.arranged_from, s.arrange_json, s.parts_json, v.origin
   FROM scores s JOIN pieces p ON p.id = s.piece_id
   LEFT JOIN media_files m ON m.id = s.document_id
   LEFT JOIN score_versions v ON v.score_id = s.id AND v.owner_id = ?1 AND v.is_current = 1
@@ -118,7 +127,11 @@ SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.e
 
 func scanScore(r *sql.Rows) (*Score, error) {
 	s := &Score{Files: []*ScoreFile{}}
-	return s, r.Scan(&s.ID, &s.PieceID, &s.PieceTitle, &s.SectionID, &s.Shared, &s.Title, &s.Edition, &s.Format, &s.Notation, &s.DocumentID, &s.PageCount, &s.StartPage, &s.EndPage, &s.VersionID, &s.VersionNo, &s.Reviewed, &s.Trashed)
+	var arrange, parts string
+	err := r.Scan(&s.ID, &s.PieceID, &s.PieceTitle, &s.SectionID, &s.Shared, &s.Title, &s.Edition, &s.Format, &s.Notation, &s.DocumentID, &s.PageCount, &s.StartPage, &s.EndPage, &s.VersionID, &s.VersionNo, &s.Reviewed, &s.Trashed,
+		&s.SrcFormat, &s.Instrument, &s.ArrangedFrom, &arrange, &parts, &s.Origin)
+	s.Arrange, s.Parts = json.RawMessage(arrange), json.RawMessage(parts)
+	return s, err
 }
 
 func (d *DB) fillScore(ctx context.Context, userID string, s *Score) (err error) {
@@ -134,6 +147,13 @@ func (d *DB) fillScore(ctx context.Context, userID string, s *Score) (err error)
 	s.Job, err = queryOne(ctx, d, scanJob, jobSelect+` WHERE score_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1`, s.ID, userID)
 	if err == ErrNotFound {
 		s.Job, err = nil, nil
+	}
+	if err != nil || s.SrcFormat == "" {
+		return err
+	}
+	s.Engine, err = queryOne(ctx, d, scanEngine, engineSelect+` WHERE score_id = ? AND user_id = ? AND kind = 'import' ORDER BY created_at DESC LIMIT 1`, s.ID, userID)
+	if err == ErrNotFound {
+		s.Engine, err = nil, nil
 	}
 	return err
 }

@@ -92,7 +92,9 @@ func TestRepairDivisions(t *testing.T) {
 	doc := func(div, body string) string {
 		return "<score-partwise><part><measure><attributes><divisions>" + div + "</divisions></attributes>" + body + "</measure></part></score-partwise>"
 	}
-	note := func(d, typ string) string { return "<note><duration>" + d + "</duration><type>" + typ + "</type></note>" }
+	note := func(d, typ string) string {
+		return "<note><duration>" + d + "</duration><type>" + typ + "</type></note>"
+	}
 	for _, c := range [][2]string{
 		{doc("0", note("1", "whole")+note("1", "whole")), doc("1", note("4", "whole")+note("4", "whole"))},
 		{doc("0", note("1", "half")+note("2", "whole")), doc("1", note("2", "half")+note("4", "whole"))},

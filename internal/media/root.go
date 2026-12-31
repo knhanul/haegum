@@ -49,6 +49,7 @@ type Storage struct {
 	reads *Gate // 재생과 교재
 	scan  *Gate // 스캔과 분석. 재생 자리를 빼앗지 않게 따로 둔다
 	check *Gate // 상태 확인
+	score *Gate // 악보 찾기와 읽기
 
 	mu          sync.Mutex
 	lastOK      time.Time
@@ -60,7 +61,7 @@ type Storage struct {
 func NewStorage(c *config.Config) *Storage {
 	s := &Storage{
 		root: c.MediaRoot, source: strings.TrimRight(c.MediaSource, "/"), exclude: map[string]bool{}, mountinfo: "/proc/self/mountinfo",
-		reads: NewGate(c.MaxReads, 8), scan: NewGate(1, 0), check: NewGate(1, 0),
+		reads: NewGate(c.MaxReads, 8), scan: NewGate(1, 0), check: NewGate(1, 0), score: NewGate(1, 8),
 	}
 	for _, d := range c.MediaExclude {
 		s.exclude[strings.ToLower(library.NFC(d))] = true

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"sort"
 	"time"
@@ -109,7 +110,8 @@ func (d *DB) StaleFiles(ctx context.Context) ([]string, error) {
 	return queryAll(ctx, d, func(r *sql.Rows) (s string, err error) { return s, r.Scan(&s) }, `
 SELECT id FROM files f WHERE (state = 'pending' AND created_at < ?1)
     OR (kind = 'omr' AND created_at < ?2 AND NOT EXISTS (SELECT 1 FROM conversion_pages p JOIN conversion_jobs j ON j.id = p.job_id WHERE p.file_id = f.id AND j.state IN ('queued', 'running')))
-    OR (kind = 'score' AND created_at < ?3 AND NOT EXISTS (SELECT 1 FROM score_files x WHERE x.file_id = f.id))
+    OR (kind = 'score' AND created_at < ?3 AND NOT EXISTS (SELECT 1 FROM score_files x WHERE x.file_id = f.id)
+        AND NOT EXISTS (SELECT 1 FROM import_items i JOIN import_batches b ON b.id = i.batch_id WHERE i.file_id = f.id AND i.state IN ('preview', 'waiting', 'converting', 'failed') AND b.updated_at > ?2))
     OR (kind = 'recording' AND created_at < ?3 AND NOT EXISTS (SELECT 1 FROM recordings x WHERE x.file_id = f.id))`,
 		now-3600_000, now-7*24*3600_000, now-24*3600_000)
 }
@@ -224,6 +226,7 @@ type VersionInput struct {
 	Label    string
 	Reviewed bool
 	Current  bool
+	index    *indexInput
 }
 
 // AddVersion 은 늘 새 판을 만든다. parent 가 지금 판이 아니면 저장은 하되 지금 판을 바꾸지 않고 ErrConflict 를 함께 돌려준다.
@@ -268,6 +271,22 @@ func (d *DB) addVersion(ctx context.Context, tx *sql.Tx, userID, scoreID string,
 		id, scoreID, userID, no, in.ParentID, in.Origin, in.Label, in.Reviewed, makeCurrent, pack(in.XML), d.now()); err != nil {
 		return nil, false, err
 	}
+	idx := indexInput{}
+	if in.index != nil {
+		idx = *in.index
+	}
+	var bad *InputError
+	if _, _, err := d.indexVersion(ctx, tx, id, in.XML, idx); err != nil && !errors.As(err, &bad) {
+		return nil, false, err // 분석하지 못한 악보도 저장은 한다
+	}
+	if in.ParentID != nil {
+		if err := d.carryFingerings(ctx, tx, userID, *in.ParentID, id, in.XML); err != nil {
+			return nil, false, err
+		}
+		if err := d.indexCases(ctx, tx, userID, id); err != nil {
+			return nil, false, err
+		}
+	}
 	v, err := queryOne(ctx, tx, scanVersion, versionSelect+` WHERE id = ?`, id)
 	return v, conflict, err
 }
@@ -294,9 +313,14 @@ func (d *DB) SetVersion(ctx context.Context, userID, id string, current, reviewe
 			return err
 		}
 		if reviewed != nil && *reviewed {
-			_, err = tx.ExecContext(ctx, `UPDATE conversion_jobs SET state = 'done' WHERE state = 'review' AND user_id = ? AND score_id = ?`, userID, v.ScoreID)
+			if _, err = tx.ExecContext(ctx, `UPDATE conversion_jobs SET state = 'done' WHERE state = 'review' AND user_id = ? AND score_id = ?`, userID, v.ScoreID); err != nil {
+				return err
+			}
 		}
-		return err
+		if err := d.indexCases(ctx, tx, userID, id); err != nil {
+			return err
+		}
+		return d.refreshItem(ctx, tx, id)
 	})
 	if err != nil {
 		return nil, err
@@ -770,15 +794,17 @@ type Recording struct {
 	Note       string          `json:"note"`
 	Trashed    *int64          `json:"trashed_at,omitempty"`
 	CreatedAt  int64           `json:"created_at"`
+	Edit       json.RawMessage `json:"edit"`    // 자르기, 음량, 잔향, 잡음 줄이기. 녹음 원본은 바꾸지 않는다
+	Backing    json.RawMessage `json:"backing"` // 함께 울린 반주를 다시 만들 판본과 속도
 }
 
-const recordingSelect = `SELECT r.id, r.file_id, f.mime, f.size_bytes, r.piece_id, p.title, r.score_id, r.title, r.range_json, r.bpm, r.duration_ms, r.offset_ms, r.note, r.trashed_at, r.created_at
+const recordingSelect = `SELECT r.id, r.file_id, f.mime, f.size_bytes, r.piece_id, p.title, r.score_id, r.title, r.range_json, r.bpm, r.duration_ms, r.offset_ms, r.note, r.trashed_at, r.created_at, r.edit_json, r.backing_json
   FROM recordings r JOIN files f ON f.id = r.file_id LEFT JOIN pieces p ON p.id = r.piece_id`
 
 func scanRecording(r *sql.Rows) (*Recording, error) {
-	x, g := &Recording{}, ""
-	err := r.Scan(&x.ID, &x.FileID, &x.Mime, &x.Size, &x.PieceID, &x.PieceTitle, &x.ScoreID, &x.Title, &g, &x.BPM, &x.DurationMS, &x.OffsetMS, &x.Note, &x.Trashed, &x.CreatedAt)
-	x.Range = json.RawMessage(g)
+	x, g, e, b := &Recording{}, "", "", ""
+	err := r.Scan(&x.ID, &x.FileID, &x.Mime, &x.Size, &x.PieceID, &x.PieceTitle, &x.ScoreID, &x.Title, &g, &x.BPM, &x.DurationMS, &x.OffsetMS, &x.Note, &x.Trashed, &x.CreatedAt, &e, &b)
+	x.Range, x.Edit, x.Backing = json.RawMessage(g), json.RawMessage(e), json.RawMessage(b)
 	return x, err
 }
 
@@ -801,6 +827,8 @@ type RecordingInput struct {
 	OffsetMS   *int64          `json:"offset_ms"`
 	Note       *string         `json:"note"`
 	CreatedAt  int64           `json:"created_at"` // 녹음한 시각. 늦게 올려도 유지한다
+	Edit       json.RawMessage `json:"edit"`
+	Backing    json.RawMessage `json:"backing"`
 }
 
 func (in *RecordingInput) check() error {
@@ -810,8 +838,12 @@ func (in *RecordingInput) check() error {
 	if in.Note != nil && len(*in.Note) > 5000 {
 		return badInput("메모가 너무 깁니다")
 	}
-	if len(in.Range) > 0 {
-		return checkJSON(in.Range, 8192)
+	for _, j := range []json.RawMessage{in.Range, in.Edit, in.Backing} {
+		if len(j) > 0 {
+			if err := checkJSON(j, 8192); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -825,6 +857,9 @@ func (d *DB) AddRecording(ctx context.Context, userID string, in RecordingInput)
 	}
 	if len(in.Range) == 0 {
 		in.Range = json.RawMessage("{}")
+	}
+	if len(in.Backing) == 0 {
+		in.Backing = json.RawMessage("{}")
 	}
 	id, now := newID(), d.now()
 	if in.CreatedAt <= 0 || in.CreatedAt > now+60_000 {
@@ -848,8 +883,8 @@ func (d *DB) AddRecording(ctx context.Context, userID string, in RecordingInput)
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO recordings (id, user_id, file_id, piece_id, score_id, title, range_json, bpm, duration_ms, offset_ms, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, 0), coalesce(?, ''), ?)`,
-			id, userID, in.FileID, in.PieceID, in.ScoreID, *in.Title, string(in.Range), in.BPM, in.DurationMS, in.OffsetMS, in.Note, in.CreatedAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO recordings (id, user_id, file_id, piece_id, score_id, title, range_json, bpm, duration_ms, offset_ms, note, created_at, backing_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, 0), coalesce(?, ''), ?, ?)`,
+			id, userID, in.FileID, in.PieceID, in.ScoreID, *in.Title, string(in.Range), in.BPM, in.DurationMS, in.OffsetMS, in.Note, in.CreatedAt, string(in.Backing))
 		return err
 	})
 	if err != nil {
@@ -866,7 +901,11 @@ func (d *DB) UpdateRecording(ctx context.Context, userID, id string, in Recordin
 	if len(in.Range) > 0 {
 		rng = string(in.Range)
 	}
-	if err := mustChange(d.ExecContext(ctx, `UPDATE recordings SET title = coalesce(?, title), note = coalesce(?, note), offset_ms = coalesce(?, offset_ms), range_json = coalesce(?, range_json) WHERE id = ? AND user_id = ?`, in.Title, in.Note, in.OffsetMS, rng, id, userID)); err != nil {
+	var edit any
+	if len(in.Edit) > 0 {
+		edit = string(in.Edit)
+	}
+	if err := mustChange(d.ExecContext(ctx, `UPDATE recordings SET title = coalesce(?, title), note = coalesce(?, note), offset_ms = coalesce(?, offset_ms), range_json = coalesce(?, range_json), edit_json = coalesce(?, edit_json) WHERE id = ? AND user_id = ?`, in.Title, in.Note, in.OffsetMS, rng, edit, id, userID)); err != nil {
 		return nil, err
 	}
 	return d.Recording(ctx, userID, id)
