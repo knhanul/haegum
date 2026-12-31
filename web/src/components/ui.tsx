@@ -132,7 +132,7 @@ export function Stepper({ label, value, onChange, min, max, step = 1, unit = "",
       <span className="flex items-center gap-1">
         <button type="button" className="step" aria-label={`${label} 줄이기`} disabled={value <= min} onClick={() => set(value - step)}>−</button>
         <input className="h-10 w-14 rounded-lg border border-line text-center font-semibold tabular-nums" inputMode="decimal" aria-label={label} value={typed ?? value} onChange={(e) => setTyped(e.target.value.replace(/[^\d.-]/g, ""))} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
-        {unit && <span className="text-sm text-muted">{unit}</span>}
+        {unit && <span className="text-sm whitespace-nowrap text-muted">{unit}</span>}
         <button type="button" className="step" aria-label={`${label} 늘리기`} disabled={value >= max} onClick={() => set(value + step)}>＋</button>
       </span>
     </div>

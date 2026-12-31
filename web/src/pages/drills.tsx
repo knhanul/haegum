@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { leaveStage, now, takeStage, wake } from "../audio/engine";
 import { loadPiano, piano } from "../audio/sounds";
 import { cachedXml, Excerpt } from "../components/excerpt";
-import { Sheet } from "../components/sheet";
+import { Engraving } from "../components/engraving";
 import { Failed, Icon, Loading, Page } from "../components/ui";
 import { useGet } from "../lib/api";
 import { prefs, setPrefs, usePrefs } from "../lib/prefs";
@@ -71,4 +71,4 @@ export default function DrillsPage() {
     </Page>
   );
 }
-function Snip({ xml, small }: { xml: string; small?: boolean }) { const score = useMemo(() => readScore(xml), [xml]); return <div className={`overflow-hidden rounded-lg bg-paper ${small ? "pointer-events-none h-24 w-full" : "mx-auto h-40 w-full max-w-xs border border-line"}`}><Sheet xml={xml} score={score} zoom={small ? 0.8 : 1.3} show={[]} marks={[]} hwang={63} follow={false} flow /></div>; }
+function Snip({ xml, small }: { xml: string; small?: boolean }) { return <Engraving xml={xml} className={small ? "pointer-events-none h-16 w-full" : "mx-auto h-36 w-full max-w-xs rounded-lg border border-line bg-paper p-3"} />; }

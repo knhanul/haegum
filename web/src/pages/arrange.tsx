@@ -9,13 +9,13 @@ import { usePhone } from "../lib/phone";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { midiText, type SymbolLine } from "../lib/shop";
 import type { Score as Row } from "../lib/types";
-import { allProfiles, arrange, clefNames, easeNames, harmonyNames, partOnly, profiles, specFor, type Clef, type Ease, type Harmony, type Profile, type Spec } from "../music/arrange";
+import { allProfiles, arrange, clefNames, easeNames, harmonyNames, partOnly, profiles, specFor, without, type Clef, type Ease, type Harmony, type Profile, type Spec } from "../music/arrange";
 import { readScore, type Score } from "../music/model";
 import { buildTimeline } from "../music/timeline";
 import { defaultPlan, planPhases } from "../practice/phase";
 import { useTransport } from "../practice/use-transport";
 
-interface Loaded { row: Row; xml: string; score: Score; melody: number; lines: SymbolLine[]; accomp: number[] }
+interface Loaded { row: Row; xml: string; score: Score; melody: number; lines: SymbolLine[]; accomp: number[]; hide: number[] }
 /** 원본과 새 판을 나란히 놓고, 같은 마디에서 번갈아 들으며 정한다. 원본은 바꾸지 않는다 */
 export default function ArrangePage() {
   const { id = "" } = useParams(), [data, setData] = useState<Loaded | null>(null), [err, setErr] = useState("");
@@ -24,8 +24,8 @@ export default function ArrangePage() {
     (async () => {
       const row = await get<Row>(`/scores/${id}`);
       if (!row.version_id) throw new Error("음표로 바꾼 악보가 있어야 편곡할 수 있습니다.");
-      const [xml, info] = await Promise.all([getText(`/versions/${row.version_id}/xml`), get<{ analysis: { melody: number; accomp: number[] }; lines: SymbolLine[] }>(`/versions/${row.version_id}/info`)]);
-      if (live) setData({ row, xml, score: readScore(xml), melody: Math.max(0, info.analysis.melody ?? 0), lines: info.lines ?? [], accomp: info.analysis.accomp ?? [] });
+      const [xml, info] = await Promise.all([getText(`/versions/${row.version_id}/xml`), get<{ analysis: { melody: number; accomp: number[]; parts: { hidden: boolean; duplicate?: number }[] }; lines: SymbolLine[] }>(`/versions/${row.version_id}/info`)]);
+      if (live) setData({ row, xml, score: readScore(xml), melody: Math.max(0, info.analysis.melody ?? 0), lines: info.lines ?? [], accomp: info.analysis.accomp ?? [], hide: (info.analysis.parts ?? []).flatMap((p, i) => (i !== info.analysis.melody && (row.parts?.[i]?.hidden ?? (p.hidden || (p.duplicate ?? -1) >= 0)) ? [i] : [])) });
     })().catch((e: Error) => { if (live) setErr(e.message); });
     return () => { live = false; };
   }, [id]);
@@ -34,7 +34,7 @@ export default function ArrangePage() {
 }
 
 type View = "both" | "new" | "old";
-function Studio({ row, xml, score, melody, lines, accomp }: Loaded) {
+function Studio({ row, xml, score, melody, lines, accomp, hide }: Loaded) {
   const phone = usePhone(), nav = useNavigate(), pf = usePrefs(), own = (pf as { profiles?: Record<string, Partial<Profile>> }).profiles ?? {}, list = useMemo(() => allProfiles(own), [own]);
   const parts = accomp.length ? accomp : score.parts.map((_, i) => i).filter((i) => i !== melody);
   const start = useCallback((p: Profile): Spec => ({ ...specFor(p, melody, parts, score), dropLines: p.id === "haegum" ? [] : lines.filter((l) => l.part === melody && l.role === "fingering").map((l) => l.line) }), [score, melody]);
@@ -42,6 +42,7 @@ function Studio({ row, xml, score, melody, lines, accomp }: Loaded) {
   const put = (p: Partial<Spec>) => setSpec((s) => ({ ...s, ...p }));
   useTitle(`${row.piece_title} 편곡`);
   const made = useMemo(() => { try { const r = arrange(xml, spec); return { ...r, score: readScore(r.xml), error: "" }; } catch (e) { return { error: (e as Error).message } as { error: string; xml?: undefined; score?: undefined; warns?: undefined; made?: undefined; low?: undefined; high?: undefined }; } }, [xml, spec]);
+  const plain = useMemo(() => { if (!hide.length) return { xml, score }; const x = without(xml, hide); return { xml: x, score: readScore(x) }; }, [xml, score, hide]);
   const old = useRef<SheetHandle>(null), fresh = useRef<SheetHandle>(null);
 
   // 두 판은 음표 id 가 같아 같은 마디, 같은 음에 함께 불이 들어온다
@@ -105,7 +106,7 @@ function Studio({ row, xml, score, melody, lines, accomp }: Loaded) {
     <section className="pane-sec grid gap-1"><h2>확인할 마디 {flagged.length || "없음"}</h2><ul className="max-h-56 overflow-auto text-sm" data-testid="warns">{warns.slice(0, 80).map((w, i) => <li key={i}><button className="w-full rounded px-1 py-1 text-left hover:bg-tint" onClick={() => at(w.measure)}>{w.text}</button></li>)}</ul></section>
     {dirty && <div className="p-4"><button className="btn w-full" onClick={() => setSpec(start(spec.profile))}><Icon name="undo" size={18} />이 악기의 처음 설정으로</button></div>}
   </>;
-  const sheet = (k: "a" | "b") => { const x = k === "a" ? xml : made.xml, s = k === "a" ? score : made.score; return <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={k === "a" ? "원본" : name}><h2 className="flex h-8 flex-none items-center justify-between gap-2 border-b border-line bg-side px-3 text-sm"><span>{k === "a" ? `원본: ${row.title}` : name}</span><button className={`rounded px-2 text-xs ${side === k ? "bg-blue text-white" : "text-muted"}`} aria-pressed={side === k} onClick={() => swap(k)}>{side === k ? "이 판 듣기" : "듣기로"}</button></h2><div className="min-h-0 flex-1">{x && s ? <Sheet ref={k === "a" ? old : fresh} xml={x} score={s} zoom={zoom} show={[]} marks={[]} hwang={pf.hwang} follow flagged={k === "b" ? flagged : undefined} range={{ from: bar, to: bar }} onMeasure={at} onNote={(n) => { const m = s.notes.find((q) => q.id === n)?.measure; if (m !== undefined) at(m); }} /> : <div className="p-4"><Failed message={made.error} /></div>}</div></section>; };
+  const sheet = (k: "a" | "b") => { const x = k === "a" ? plain.xml : made.xml, s = k === "a" ? plain.score : made.score; return <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={k === "a" ? "원본" : name}><h2 className="flex h-8 flex-none items-center justify-between gap-2 border-b border-line bg-side px-3 text-sm"><span>{k === "a" ? `원본: ${row.title}` : name}</span><button className={`rounded px-2 text-xs ${side === k ? "bg-blue text-white" : "text-muted"}`} aria-pressed={side === k} onClick={() => swap(k)}>{side === k ? "이 판 듣기" : "듣기로"}</button></h2><div className="min-h-0 flex-1">{x && s ? <Sheet ref={k === "a" ? old : fresh} xml={x} score={s} zoom={zoom} show={[]} marks={[]} hwang={pf.hwang} follow flagged={k === "b" ? flagged : undefined} range={{ from: bar, to: bar }} onMeasure={at} onNote={(n) => { const m = s.notes.find((q) => q.id === n)?.measure; if (m !== undefined) at(m); }} /> : <div className="p-4"><Failed message={made.error} /></div>}</div></section>; };
   const player = <>
     <button className="playbtn" aria-label={playing ? "일시정지" : "듣기"} disabled={!made.score} onClick={() => { if (playing) stage.pause(); else go(side, bar); }}><Icon name={playing ? "pause" : "play"} size={24} /></button>
     <div className="flex overflow-hidden rounded-lg border border-edge" role="group" aria-label="번갈아 듣기">{(["a", "b"] as const).map((k) => <button key={k} className="min-h-9 px-3 text-sm font-semibold aria-pressed:bg-blue aria-pressed:text-white phone:min-h-11" aria-pressed={side === k} onClick={() => swap(k)}>{k === "a" ? "원본" : phone ? "새 판" : name}</button>)}</div>

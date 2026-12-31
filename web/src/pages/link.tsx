@@ -119,6 +119,6 @@ function Ear({ score, from, to }: { score: Score; from: number; to: number }) {
 }
 function Follow({ xml, score, from, to }: { xml: string; score: Score; from: number; to: number }) {
   const pf = usePrefs(), ref = useRef<SheetHandle>(null), line = useMemo(() => buildTimeline(score, from, to), [score, from, to]);
-  useEffect(() => { let raf = 0, lit = "x"; const f = () => { const s = remote.position(), v = s === null ? undefined : line.visits.findLast((x) => x.sec <= s), ids = s === null ? [] : line.notes.filter((n) => n.sec <= s && n.sec + n.durSec > s).flatMap((n) => n.ids), k = `${v?.measure}${ids}`; if (k !== lit) { lit = k; ref.current?.light(ids, v?.measure ?? -1); } raf = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(raf); }, [line]);
+  useEffect(() => { let raf = 0, lit = "x", at = 0; const f = () => { const s = remote.position(), v = s === null ? undefined : line.visits.findLast((x) => x.sec <= s), ids = s === null ? [] : line.notes.filter((n) => n.sec <= s && n.sec + n.durSec > s).flatMap((n) => n.ids), k = `${v?.measure}${ids}`; if (k !== lit || performance.now() - at > 1000) { lit = k; at = performance.now(); ref.current?.light(ids, v?.measure ?? -1); } raf = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(raf); }, [line]);
   return <div className="h-full"><Sheet ref={ref} xml={xml} score={score} zoom={pf.zoom} show={pf.show} marks={[]} hwang={pf.hwang} follow range={{ from, to }} /></div>;
 }

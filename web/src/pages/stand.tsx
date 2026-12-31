@@ -15,7 +15,7 @@ interface Stroke { p: number[]; c: string; w: number }
 interface Ink { layer: string; page: number; strokes: Stroke[]; version: number }
 interface Book { layer: string; pages: number; draw: (page: number, el: HTMLElement) => Promise<void> }
 const inks = [["#1f3f8f", "파랑"], ["#b5391f", "빨강"], ["#222222", "검정"], ["#e0b400", "형광"]] as const;
-const sizes = { s: 32, m: 40, l: 50 } as const;
+const sizes = { s: 2150, m: 1700, l: 1350 } as const; // 종이 폭. 작을수록 음표가 크다
 type Size = keyof typeof sizes;
 
 /** 연주할 때 쓰는 악보. 종이처럼 쪽이 고정되어 있어 펜으로 적은 것이 늘 같은 자리에 있다 */
@@ -38,8 +38,8 @@ export default function StandPage() {
         const [raw, info] = await Promise.all([getText(`/versions/${s.version_id}/xml`), get<{ analysis: Analysis }>(`/versions/${s.version_id}/info`).catch(() => null)]);
         let xml = melodyFirst(raw, info?.analysis.melody ?? 0);
         if (solo) xml = partOnly(xml, 0);
-        const k = sizes[size], r = await vrv.call({ op: "load", xml, width: Math.round(210000 / k), height: Math.round(297000 / k), scale: k, measures: readScore(xml).measures.map((m) => m.id).filter(Boolean), paper: true });
-        if (live) setBook({ layer: `${s.version_id}:${size}${solo ? "" : ":all"}`, pages: r.pages, draw: async (p, el) => { const x = await vrv.call({ op: "page", page: p }); el.innerHTML = x.svg; el.firstElementChild?.setAttribute("style", "width:100%;height:100%;color:var(--c-ink)"); } });
+        const k = sizes[size], r = await vrv.call({ op: "load", xml, width: k, height: Math.round((k * 297) / 210), scale: 40, measures: readScore(xml).measures.map((m) => m.id).filter(Boolean), paper: true });
+        if (live) setBook({ layer: `${s.version_id}:${size}${solo ? "" : ":all"}`, pages: r.pages, draw: async (p, el) => { const x = await vrv.call({ op: "page", page: p }); const doc = new DOMParser().parseFromString(x.svg, "image/svg+xml"); doc.querySelectorAll("style, script, foreignObject").forEach((q) => q.remove()); const node = document.importNode(doc.documentElement, true); node.setAttribute("width", "100%"); node.setAttribute("height", "100%"); el.replaceChildren(node); } });
       } else if (s.format === "image") {
         const files = s.files;
         if (live) setBook({ layer: "page", pages: files.length, draw: (p, el) => new Promise((ok, no) => { const img = new Image(), f = files[p - 1]; img.onload = () => { const c = applyView(img, img.naturalWidth, img.naturalHeight, f.view, 2400); c.style.cssText = "width:100%;height:100%;object-fit:contain"; el.replaceChildren(c); ok(); }; img.onerror = () => no(new Error("사진을 열지 못했습니다.")); img.src = `/api/v1/files/${f.file_id}/content`; }) });
@@ -114,7 +114,7 @@ function Leaf({ book, page, strokes, live, finger, color, erase, onDraw }: { boo
   const rub = (x: number, y: number) => { const left = now.current.filter((s) => { for (let i = 0; i < s.p.length; i += 2) if (Math.hypot(s.p[i] - x, (s.p[i + 1] - y) * 1.41) < 0.016) return false; return true; }); if (left.length !== now.current.length) { now.current = left; onDraw(left); } };
   return (
     <div className="stand-page" style={{ aspectRatio: "210 / 297" }} data-page={page}>
-      <div ref={el} className="h-full w-full" />
+      <div ref={el} className="sheet-svg engrave h-full w-full text-ink" />
       {err && <div className="p-4"><Failed message={err} /></div>}
       <canvas ref={cv} className="ink" aria-hidden="true"
         onPointerDown={(e) => { if (!mine(e)) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = spot(e); cur.current = [x, y]; if (erase) rub(x, y); else paint(); }}

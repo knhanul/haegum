@@ -7,7 +7,7 @@ export interface Song { piece: Piece; facts: Facts[]; main?: Facts; hard?: Hard 
 export interface Hard { score: number; name: string; why: string[] }
 export interface Cond { label: string; test: (s: Song) => boolean; sort?: (a: Song, b: Song) => number }
 
-type Part = Facts["analysis"]["parts"][number] & { fastest?: number };
+type Part = Facts["analysis"]["parts"][number];
 const part = (f?: Facts): Part | undefined => f && f.analysis.parts[Math.max(0, f.analysis.melody)];
 /** 악보에서 센 값으로 낸 난이도. 무엇 때문에 그런지 함께 말한다 */
 export function hardness(f: Facts): Hard {

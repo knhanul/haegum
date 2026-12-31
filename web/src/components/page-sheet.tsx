@@ -100,7 +100,7 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
       </section>
       {panel && (
         <BenchPanel onClose={() => setPanel(false)}>
-          <div className="flex flex-none gap-0.5 border-b border-line p-1" role="tablist">{([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="h-10 flex-1 rounded-lg text-sm font-semibold text-muted aria-selected:bg-solid aria-selected:text-white" onClick={() => setTab(k)}>{n}</button>)}</div>
+          <div className="flex flex-none border-b border-line px-1" role="tablist">{([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{n}</button>)}</div>
           <div className="bench-panel-body grid content-start gap-4" role="tabpanel">
             {tab === "play" && <>
               <p className="rounded-xl bg-tint px-3 py-2 text-sm">이 악보는 아직 음과 박의 정보가 없습니다. 메트로놈이나 장단에 맞춰 직접 보고 켭니다.</p>

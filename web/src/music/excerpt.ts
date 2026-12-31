@@ -11,7 +11,7 @@ export function excerpt(xml: string, part: number, from: number, to: number): st
   ms.forEach((m, i) => {
     const a = kid(m, "attributes");
     if (i <= from && a) for (const c of Array.from(a.children)) if (c.localName !== "measure-style") keep.set(c.localName + (c.getAttribute("number") ?? ""), c);
-    if (i < from || i > to) m.remove(); else m.removeAttribute("id");
+    if (i < from || i > to) m.remove(); else m.setAttribute("id", `x${i}`);
   });
   const first = kids(p, "measure")[0];
   if (first && keep.size) {

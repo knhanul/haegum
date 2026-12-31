@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { get } from "../lib/api";
 import { setLook, useLook } from "../lib/look";
@@ -34,8 +34,10 @@ export function Shell() {
   return <DeskShell />;
 }
 
+const slim = matchMedia("(max-width: 1023px)");
+const useSlim = () => useSyncExternalStore((f) => { slim.addEventListener("change", f); return () => slim.removeEventListener("change", f); }, () => slim.matches);
 function DeskShell() {
-  const { narrow } = useLook(), { pathname } = useLocation(), eng = useEngine(), rem = useRemote(), nav = narrow ? "narrow" : "wide";
+  const small = useSlim(), look = useLook(), narrow = look.narrow || small, { pathname } = useLocation(), eng = useEngine(), rem = useRemote(), nav = narrow ? "narrow" : "wide";
   const on = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to) || (to === "/scores" && /^\/(pieces|arrange|compare)/.test(pathname)) || (to === "/lessons" && pathname.startsWith("/videos")) || (to === "/record" && pathname.startsWith("/recordings")) || (to === "/journal" && pathname === "/my"));
   return (
     <div className="app" data-nav={nav}>
@@ -46,7 +48,7 @@ function DeskShell() {
           {eng && (eng.queued + eng.running > 0 || !eng.online) && <p className="word mb-1 rounded-lg bg-tint px-2 py-1.5 text-xs text-muted" role="status">{eng.queued + eng.running > 0 ? `변환 ${eng.queued + eng.running}건 남음${eng.online ? "" : ", 변환기 쉬는 중"}` : "변환기가 꺼져 있습니다"}</p>}
           <NavLink to="/link" title="휴대폰 연결" aria-label="휴대폰 연결"><Icon name="link" size={18} /><span className="word">{rem.state === "on" && rem.phones ? `휴대폰 ${rem.phones}대 연결됨` : "휴대폰 연결"}</span></NavLink>
           <NavLink to="/settings" title="설정" aria-label="설정"><Icon name="gear" size={18} /><span className="word">설정</span></NavLink>
-          <button className="nav-act text-muted" aria-label={narrow ? "메뉴 넓히기" : "메뉴 좁히기"} title={narrow ? "메뉴 넓히기" : "메뉴 좁히기"} onClick={() => setLook({ narrow: !narrow })}><Icon name="side" size={18} /><span className="word">메뉴 좁히기</span></button>
+          {!small && <button className="nav-act text-muted" aria-label={narrow ? "메뉴 넓히기" : "메뉴 좁히기"} title={narrow ? "메뉴 넓히기" : "메뉴 좁히기"} onClick={() => setLook({ narrow: !narrow })}><Icon name="side" size={18} /><span className="word">메뉴 좁히기</span></button>}
         </div>
       </nav>
       <Outlet />

@@ -32,8 +32,8 @@ export function Home() {
         <section className="pane pane-main p-6">
           {last && piece ? (
             <section aria-label="마지막 곡">
-              <div className="flex flex-wrap items-end gap-x-6 gap-y-3"><div className="min-w-0 flex-1"><h2 className="song text-[32px] leading-tight">{piece.title}</h2><p className="mt-1 text-muted">{[last.label, last.bpm && `${Math.round(last.bpm)}BPM`, modeNames[last.mode as Mode], when(last.at)].filter(Boolean).join(", ")}</p></div><div className="flex gap-2"><Link className="btn" to={`/pieces/${piece.id}`}>곡 정보</Link><Link className="btn btn-primary px-5" to={lastUrl(piece)}><Icon name="play" size={18} />이어서 연습</Link></div></div>
-              {fact && <Link to={lastUrl(piece)} aria-label={`${piece.title} 연습하던 마디`} className="mt-4 block"><Excerpt version={fact.version_id} part={fact.analysis.melody} measure={(last.from ?? 0) + 2} span={2} className="h-56" /></Link>}
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-3"><div className="min-w-0 flex-[1_1_260px]"><h2 className="song text-[32px] leading-tight">{piece.title}</h2><p className="mt-1 text-muted">{[last.label, last.bpm && `${Math.round(last.bpm)}BPM`, modeNames[last.mode as Mode], when(last.at)].filter(Boolean).join(", ")}</p></div><div className="flex gap-2"><Link className="btn" to={`/pieces/${piece.id}`}>곡 정보</Link><Link className="btn btn-primary px-5" to={lastUrl(piece)}><Icon name="play" size={18} />이어서 연습</Link></div></div>
+              {fact && <Link to={lastUrl(piece)} aria-label={`${piece.title} 연습하던 마디`} className="mt-4 block"><Excerpt version={fact.version_id} part={fact.analysis.melody} measure={(last.from ?? 0) + 2} span={2} className="h-40" /></Link>}
               {piece.goal && <p className="mt-3">다음 목표: {piece.goal}</p>}
             </section>
           ) : (

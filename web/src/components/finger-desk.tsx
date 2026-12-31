@@ -26,7 +26,7 @@ export function FingerDesk({ f, score, selected, range, rangeLabel, here, locked
     <div className="grid gap-4" data-testid="finger-desk">
       {f.err && <Failed message={f.err} />}
       {f.clash.length > 0 && <button className="btn btn-small" onClick={() => onGo(score.notes.find((n) => n.id === f.clash[0])?.measure ?? 0, f.clash[0])}>고쳐진 음 {f.clash.length}개 보기</button>}
-      {unknown.size > 0 && f.layer.original.some((o) => o.role === "unknown") && <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">이 악보에 뜻을 정하지 않은 글자 줄이 있습니다. 숫자나 화살표가 운지인지 먼저 알려 주세요. <Link className="font-semibold underline" to={`/dictionary?tab=lines&v=${f.layer.version_id}`}>글자 줄 정하기</Link></div>}
+      {unknown.size > 0 && f.layer.original.some((o) => o.role === "unknown" && o.hint === "symbol") && <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">이 악보에 뜻을 정하지 않은 글자 줄이 있습니다. 숫자나 화살표가 운지인지 먼저 알려 주세요. <Link className="font-semibold underline" to={`/dictionary?tab=lines&v=${f.layer.version_id}`}>글자 줄 정하기</Link></div>}
       {f.systems.length === 0 ? <div className="rounded-lg bg-tint p-3"><p className="font-semibold">아직 운지 사전이 없습니다</p><p className="mt-1 text-sm text-muted">운지가 적힌 악보를 등록하고 표기 체계를 하나 만들면, 그 악보를 근거로 빈 음의 운지를 추천합니다.</p><Link className="btn btn-small mt-2" to="/dictionary">운지 사전 만들기</Link></div> : (
         <section className="grid gap-2">
           <label className="grid gap-1 text-sm">표기 체계<select className="field" value={f.system} onChange={(e) => f.setSystem(e.target.value)}>{f.systems.map((s) => <option key={s.id} value={s.id}>{s.name} (곡 {s.songs}, 사례 {s.cases})</option>)}</select></label>
@@ -47,7 +47,7 @@ export function FingerDesk({ f, score, selected, range, rangeLabel, here, locked
       {f.said && <p className="rounded-lg bg-good-soft px-3 py-2 text-sm text-good" role="status">{f.said}</p>}
       {last && <button className="btn btn-small" disabled={f.busy} onClick={() => void f.undo(last.id)}><Icon name="undo" size={16} />방금 넣은 {last.count}개 되돌리기</button>}
 
-      <section className="grid gap-3 border-t border-line pt-3" aria-label="고른 음">
+      <section className={`grid gap-3 border-line ${note ? "order-first border-b pb-4" : "border-t pt-3"}`} aria-label="고른 음">
         {!note ? <p className="text-sm text-muted">악보에서 음을 누르면 근거와 다른 후보를 봅니다.</p> : <>
           <div className="flex items-baseline justify-between gap-2"><h3>{score.measures[note.measure].label}마디 {noteName(note.midi!)}{target.length > 1 && ` 외 ${target.length - 1}개`}</h3>{p?.state === "open" && <span className={tone[p.status]}>{statusName[p.status]}</span>}</div>
           {(written || mine?.raw) && <p className="flex items-center gap-2 text-sm"><b className="text-xl">{mine?.raw || written?.raw}</b>{mine?.raw ? why[mine.locked ? "locked" : mine.source === "manual" ? "manual" : "applied"] : why.original}{mine?.state === "review" && <span className="badge badge-warn">판이 바뀌어 확인 필요</span>}</p>}

@@ -59,6 +59,7 @@ function Symbols({ sys, cases, raw, setRaw, phone, onEdit }: { sys: System; case
   const cur = list.data?.find((m) => m.raw === raw) ?? null, uses = useGet<Case[]>(cases || raw ? `/fingering/systems/${sys.id}/cases?raw=${encodeURIComponent(raw)}${cases && midi ? `&midi=${midi}` : ""}` : null);
   const every = useGet<Case[]>(cases ? `/fingering/systems/${sys.id}/cases` : null), pitches = useMemo(() => { const m = new Map<number, number>(); every.data?.forEach((c) => m.set(c.midi, (m.get(c.midi) ?? 0) + 1)); return [...m].sort((a, b) => a[0] - b[0]); }, [every.data]);
   useEffect(() => { setAt(uses.data?.[0] ?? null); }, [uses.data]);
+  useEffect(() => { if (!phone && !cases && !raw && list.data?.[0]) setRaw(list.data[0].raw); }, [phone, cases, raw, list.data]);
   if (!list.data) return <div className="p-4">{list.error ? <Failed message={list.error} retry={list.reload} /> : <Loading />}</div>;
   const kinds = [...new Set(list.data.map((m) => m.class))], shown = list.data.filter((m) => (!cls || m.class === cls) && (!state || (state === "known") === m.known));
   const empty = !list.data.length && <p className="p-6 text-muted phone:px-0">이 체계로 정한 운지 줄이 없습니다. 검토할 항목에서 악보의 글자 줄을 이 체계의 운지로 정해 주세요.</p>;
@@ -116,7 +117,7 @@ function Lines({ groups, reviews, systems, only, clear, reload, onNew, phone }: 
   const middle: ReactNode = g && sample && (
     <div className="grid gap-4 p-4 phone:p-0">
       <Excerpt key={key(sample)} version={sample.version_id} part={sample.part} measure={sample.stats.sample} className="h-52" />
-      <p className="text-sm">{sample.title} {sample.stats.sample + 1}마디. 이 줄에 나오는 글자: <b>{g.top.slice(0, 14).map((t) => `${t.raw} ${t.n}`).join(", ")}</b></p>
+      <p className="text-sm">{sample.title} {sample.stats.sample + 1}마디. 이 줄에 나오는 글자:</p><ul className="-mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">{g.top.slice(0, 14).map((t) => <li key={t.raw}><b className="text-base">{t.raw}</b> <span className="text-muted">{t.n}번</span></li>)}</ul>
       <div><div className="mb-1 flex items-center justify-between"><h2 className="text-base">이 모양을 쓴 악보 {g.items.length}줄</h2><button className="text-sm underline" onClick={() => setOff(on.length ? new Set(g.items.map(key)) : new Set())}>{on.length ? "모두 빼기" : "모두 고르기"}</button></div>
         <ul className="border-t border-line">{g.items.map((i, k) => <li key={key(i)} className="flex items-center gap-2 border-b border-line text-sm"><input type="checkbox" className="ml-1 size-4.5 accent-blue" aria-label={`${i.title} 함께 정하기`} checked={!off.has(key(i))} onChange={() => setOff((s) => { const n = new Set(s); if (!n.delete(key(i))) n.add(key(i)); return n; })} /><button className={`flex min-w-0 flex-1 items-center gap-2 py-2 text-left ${k === see ? "font-bold" : ""}`} onClick={() => setSee(k)}><span className="min-w-0 flex-1 truncate">{i.title}</span>{i.scanned && <span className="badge badge-warn">인식본</span>}<span className="text-muted">{i.stats.count}글자</span>{i.confirmed ? <span className="badge badge-good">{roleName[i.role]}</span> : <span className="badge">확인 전</span>}</button></li>)}</ul></div>
     </div>

@@ -15,7 +15,7 @@ interface Props {
 /** 음 위에 겹쳐 적는 운지. mine 은 확정한 것, new 는 근거가 충분한 추천, ask 는 고를 것이 있는 추천, held 는 보류 */
 export interface Over { text: string; tone: "mine" | "new" | "ask" | "held"; lock?: boolean; note?: string }
 interface Box { x: number; y: number; w: number; h: number }
-interface Placed { notes: Map<string, { x: number; top: number; bottom: number; low: number }>; measures: Map<string, Box>; h: number }
+interface Placed { notes: Map<string, { x: number; top: number; bottom: number; low: number }>; measures: Map<string, Box>; h: number; w: number }
 
 /** Verovio 를 화면마다 하나씩 띄운다. 크기가 커서 악보를 열 때만 받는다 */
 export function useVerovio() {
@@ -85,6 +85,14 @@ export function Sheet(p: Props) {
     if (view?.flow) { const left = r.left - b.left; if (left < 40 || left + Math.min(r.width, 200) > b.width * 0.6) el.scrollTo({ left: el.scrollLeft + left - Math.min(90, b.width * 0.12), behavior: "smooth" }); return; }
     if (top < 8 || r.bottom - b.top > b.height * 0.72) el.scrollTo({ top: el.scrollTop + top - Math.min(60, b.height * 0.12), behavior: "smooth" });
   };
+  // 구간을 정해 연 악보는 그 마디부터 보인다. 쪽을 그린 뒤에야 자리를 알 수 있어 잠깐 기다린다
+  const start = p.range?.from ?? 0, first = useRef(false);
+  useEffect(() => {
+    if (!view || first.current || start <= 0) return;
+    first.current = true;
+    const t = [60, 400, 1000].map((ms) => setTimeout(() => { if (lit.current.m < 0) scrollTo(start); }, ms));
+    return () => t.forEach(clearTimeout);
+  }, [view]);
   useImperativeHandle(p.ref, () => ({
     light: (ids, m) => { const moved = m !== lit.current.m; lit.current = { ids, m }; paint(); if (moved && m >= 0 && p.follow) scrollTo(m); },
     reveal: (m) => { setPeek(m); setTimeout(() => setPeek(null), 2500); },
@@ -122,7 +130,7 @@ function SheetPage({ n, ratio, flow, root, load, onReady, p, measures, byNote, p
       const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
       doc.querySelectorAll("style, script, foreignObject").forEach((x) => x.remove());
       const node = document.importNode(doc.documentElement, true);
-      if (flow) { const v = node.getAttribute("viewBox")?.split(/\s+/).map(Number) ?? []; if (v[2]) { el.current!.style.width = `${Math.round(parseFloat(node.getAttribute("width") ?? "0") || v[2] * flow)}px`; } } else el.current!.style.width = "";
+      if (flow) { const v = node.getAttribute("viewBox")?.split(/\s+/).map(Number) ?? []; if (v[2]) { const w = parseFloat(node.getAttribute("width") ?? "0") || v[2] * flow, room = root.current?.clientHeight ?? 0, tall = (w * v[3]) / v[2], k = room && tall ? Math.min(2.2, Math.max(1, (room * 0.92) / tall)) : 1; el.current!.style.width = `${Math.round(w * k)}px`; } } else el.current!.style.width = "";
       node.removeAttribute("width"); node.removeAttribute("height");
       holder.current.replaceChildren(node);
       const b = holder.current.getBoundingClientRect(), notes: Placed["notes"] = new Map(), ms: Placed["measures"] = new Map();
@@ -143,7 +151,7 @@ function SheetPage({ n, ratio, flow, root, load, onReady, p, measures, byNote, p
           }
         }
       }
-      setPlaced({ notes, measures: ms, h: b.height });
+      setPlaced({ notes, measures: ms, w: b.width, h: b.height });
       onReady();
     }, () => {});
     return () => { live = false; };
@@ -188,6 +196,16 @@ const bowWord: Record<string, string> = { pull: "당기기", push: "밀기" };
 function Labels({ p, placed, measures, byNote }: { p: Props; placed: Placed; measures: number[]; byNote: Map<string, Annotation[]> }) {
   const on = (s: Show) => p.show.includes(s);
   const here = useMemo(() => { const set = new Set(measures); return p.score.notes.filter((n) => set.has(n.measure)); }, [p.score, measures.join()]);
+  // 운지 표시가 옆 음과 겹치면 겹치지 않을 만큼 위로 올린다
+  const rise = useMemo(() => {
+    const out = new Map<string, number>(), done: { a: number; b: number; y: number }[] = [];
+    for (const { n, q } of here.flatMap((n) => { const q = placed.notes.get(n.id); return p.over?.has(n.id) && q ? [{ n, q }] : []; })) {
+      const x = (q.x / 100) * placed.w, half = Math.max(19, [...p.over!.get(n.id)!.text].length * 7.4 + 6) / 2 + 1, base = ((100 - q.top) / 100) * placed.h + 4; let y = base;
+      for (let i = 0; i < 5; i++) { const hit = done.slice(-6).find((d) => d.a < x + half && d.b > x - half && Math.abs(d.y - y) < 20); if (!hit) break; y = hit.y + 20.5; }
+      done.push({ a: x - half, b: x + half, y }); out.set(n.id, y - base);
+    }
+    return out;
+  }, [here, placed, p.over]);
   const text = (list: Annotation[] | undefined, k: string) => list?.find((a) => a.kind === k)?.data.v;
   return (
     <>
@@ -199,7 +217,7 @@ function Labels({ p, placed, measures, byNote }: { p: Props; placed: Placed; mea
         const under = n.part > 0 || n.chord ? [] : [on("solfege") && solfege(n.midi, p.score.measures[n.measure].fifths), on("yul") && yulName(y.i, y.oct)].filter(Boolean) as string[];
         return (
           <span key={n.id} className="contents">
-            {p.over?.has(n.id) && (() => { const v = p.over!.get(n.id)!; return <span className={`fing-over fing-${v.tone}`} style={{ left: `${q.x}%`, bottom: `calc(${100 - q.top}% + ${finger || bow || pos || orn ? 24 : 4}px)` }} title={v.note}>{v.text}{v.lock && <i aria-label="잠금" />}</span>; })()}
+            {p.over?.has(n.id) && (() => { const v = p.over!.get(n.id)!; return <span className={`fing-over fing-${v.tone}`} style={{ left: `${q.x}%`, bottom: `calc(${100 - q.top}% + ${(finger || bow || pos || orn ? 24 : 4) + (rise.get(n.id) ?? 0)}px)` }} title={v.note}>{v.text}{v.lock && <i aria-label="잠금" />}</span>; })()}
             {(finger || bow || pos || orn || (on("string") && text(list, "string"))) && (
               <span className="mark-above" style={{ left: `${q.x}%`, bottom: `calc(${100 - q.top}% + 3px)` }}>
                 {pos && <b className="text-[11px] text-muted">{pos}</b>}

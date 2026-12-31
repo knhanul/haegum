@@ -55,8 +55,8 @@ export function SettingsPage() {
 function LookSettings() {
   const v = useLook();
   return <section className="grid max-w-xl gap-6">
-    <Chips label="밝기" options={[["auto", "기기 설정대로"], ["light", "밝게"], ["dark", "어둡게"]] as [Theme, string][]} value={v.theme} onChange={(theme) => setLook({ theme })} />
-    <div><Chips label="화면 틀" options={[["auto", "화면 크기에 맞게"], ["pc", "PC"], ["tablet", "태블릿"], ["phone", "휴대폰"]] as [Frame, string][]} value={v.frame} onChange={(frame) => setLook({ frame })} /><p className="mt-2 text-sm text-muted">이 기기에만 적용됩니다. 태블릿에서 PC 틀이나 휴대폰 틀을 골라 고정할 때 쓰세요. PC 브라우저에서는 창 크기를 따릅니다.</p></div>
+    <div><h2 className="mb-2 text-base">밝기</h2><Chips label="밝기" options={[["auto", "기기 설정대로"], ["light", "밝게"], ["dark", "어둡게"]] as [Theme, string][]} value={v.theme} onChange={(theme) => setLook({ theme })} /></div>
+    <div><h2 className="mb-2 text-base">화면 틀</h2><Chips label="화면 틀" options={[["auto", "화면 크기에 맞게"], ["pc", "PC"], ["tablet", "태블릿"], ["phone", "휴대폰"]] as [Frame, string][]} value={v.frame} onChange={(frame) => setLook({ frame })} /><p className="mt-2 text-sm text-muted">이 기기에만 적용됩니다. 태블릿에서 PC 틀이나 휴대폰 틀을 골라 고정할 때 쓰세요. PC 브라우저에서는 창 크기를 따릅니다.</p></div>
   </section>;
 }
 

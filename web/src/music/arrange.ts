@@ -268,3 +268,11 @@ export function partOnly(xml: string, part: number): string {
   parts.forEach((x) => { if (x !== p) x.remove(); });
   return serialize(s.doc);
 }
+
+/** 숨긴 파트를 악보에서 뺀다. 소리에는 쓰지 않고 보여 줄 때만 쓴다. 첫 파트는 마디 기준이라 남긴다 */
+export function without(xml: string, hide: number[]): string {
+  const drop = hide.filter((i) => i > 0); if (!drop.length) return xml;
+  const s = readScore(xml), root = s.doc.documentElement, list = kid(root, "part-list")!;
+  drop.map((i) => kids(root, "part")[i]).forEach((p) => { if (!p) return; kids(list, "score-part").find((x) => x.getAttribute("id") === p.getAttribute("id"))?.remove(); p.remove(); });
+  return serialize(s.doc);
+}

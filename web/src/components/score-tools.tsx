@@ -14,8 +14,8 @@ const busy = (j: EngineJob) => j.state === "queued" || j.state === "running";
 const kinds: Record<string, string> = { pitch: "음높이", length: "길이", missing: "빠진 음", extra: "더해진 음", added: "더해진 음", lost: "빠진 음", text: "글자", symbol: "글자", lyric: "노랫말", chord: "코드", repeat: "되풀이", measure: "마디" };
 
 /** 악보를 다시 열어 비교한 결과 */
-export function ReportView({ r }: { r: Report | Record<string, never> }) {
-  if (!("measures" in r) || !r.measures) return null;
+export function ReportView({ r }: { r: Report | Record<string, never> | null }) {
+  if (!r || !("measures" in r) || !r.measures) return null;
   const rep = r as Report, same = rep.ok && !rep.diffs?.length;
   return <details className="text-sm" open={!same}><summary className={same ? "text-good" : "text-warn"}>{same ? "다시 열어 비교했고 달라진 곳이 없습니다" : `다시 열어 비교하니 ${rep.diffs?.length ?? 0}곳이 다릅니다`}</summary>
     <p className="mt-1 text-muted">마디 {rep.measures[0]}/{rep.measures[1]}, 음 {rep.notes[0]}/{rep.notes[1]}, 글자 {rep.texts[0]}/{rep.texts[1]}</p>
@@ -63,8 +63,8 @@ export function PartsEditor({ s, onSaved }: { s: Score; onSaved: () => void }) {
   const info = useGet<{ analysis: Analysis; report: Report | Record<string, never> }>(`/versions/${s.version_id}/info`), [v, setV] = useState<Record<string, PartSetting>>(s.parts ?? {}), [err, setErr] = useState("");
   const put = async (i: number, p: PartSetting) => { const n = { ...v, [i]: { ...v[i], ...p } }; setV(n); setErr(""); try { await api("PUT", `/scores/${s.id}/parts`, n); onSaved(); } catch (e) { setErr((e as Error).message); } };
   const a = info.data?.analysis; if (!a) return null;
-  return <section><h3 className="mb-1">성부</h3>{err && <Failed message={err} />}<table className="rows"><thead><tr><th>이름</th><th>쓰임</th><th>악보</th><th>소리</th></tr></thead><tbody>{a.parts.map((p, i) => { const o = v[i] ?? {}; return <tr key={i}><td className="truncate">{o.name || p.name || p.instrument || `성부 ${i + 1}`}</td><td className="text-muted">{i === a.melody ? "가락" : a.accomp.includes(i) ? "반주" : "다른 성부"}</td><td><input type="checkbox" className="size-5 accent-blue" aria-label={`${p.name || i + 1} 악보에 보이기`} checked={!(o.hidden ?? p.hidden)} onChange={(e) => void put(i, { hidden: !e.target.checked })} /></td><td><input type="checkbox" className="size-5 accent-blue" aria-label={`${p.name || i + 1} 소리 내기`} checked={!(o.mute ?? p.muted)} onChange={(e) => void put(i, { mute: !e.target.checked })} /></td></tr>; })}</tbody></table>
-    {info.data && "measures" in info.data.report && <div className="mt-2"><ReportView r={info.data.report} /></div>}</section>;
+  return <section><h3 className="mb-1">성부</h3>{err && <Failed message={err} />}<table className="rows"><thead><tr><th>이름</th><th>쓰임</th><th>악보</th><th>소리</th></tr></thead><tbody>{a.parts.map((p, i) => { const o = v[i] ?? {}; return <tr key={i}><td className="truncate">{o.name || p.name || p.instrument || `성부 ${i + 1}`}</td><td className="text-muted">{i === a.melody ? "가락" : a.accomp.includes(i) ? "반주" : "다른 성부"}</td><td><input type="checkbox" className="size-5 accent-blue" aria-label={`${p.name || i + 1} 악보에 보이기`} checked={!(o.hidden ?? (p.hidden || (p.duplicate ?? -1) >= 0))} onChange={(e) => void put(i, { hidden: !e.target.checked })} /></td><td><input type="checkbox" className="size-5 accent-blue" aria-label={`${p.name || i + 1} 소리 내기`} checked={!(o.mute ?? p.muted)} onChange={(e) => void put(i, { mute: !e.target.checked })} /></td></tr>; })}</tbody></table>
+    {info.data?.report && <div className="mt-2"><ReportView r={info.data.report} /></div>}</section>;
 }
 
 export function KeepOffline({ s, takes }: { s: Score; takes: Recording[] }) {

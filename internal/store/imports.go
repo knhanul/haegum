@@ -281,6 +281,14 @@ func (d *DB) AddItem(ctx context.Context, userID, batchID string, in NewItem) (*
 					} else if err != ErrNotFound {
 						return err
 					}
+					// 같은 곡을 MSCZ 와 MusicXML 로 함께 넣는 일이 흔하다. 먼저 들어온 것을 곡으로 삼고 나머지는 그 곡의 판본으로 본다
+					var first string
+					if err := tx.QueryRowContext(ctx, `SELECT path FROM import_items WHERE batch_id = ? AND print = ? AND verdict <> 'error' ORDER BY sort_order LIMIT 1`, batchID, in.Peek.Print).Scan(&first); err == nil {
+						it.Verdict, it.Reason, it.Link = "edition", "이 묶음의 "+path.Base(first)+" 파일과 선율이 같습니다", true
+						break
+					} else if err != sql.ErrNoRows {
+						return err
+					}
 				}
 				list, err := queryAll(ctx, tx, scanHit, `SELECT id, '', title FROM pieces WHERE (owner_id IS NULL OR owner_id = ?) AND trashed_at IS NULL`, userID)
 				if err != nil {
@@ -432,6 +440,12 @@ func (d *DB) Register(ctx context.Context, userID string, it *Item, body []byte)
 			if it.Link && it.MatchPiece != nil {
 				if err := visiblePiece(ctx, tx, userID, *it.MatchPiece); err == nil {
 					piece = *it.MatchPiece
+				}
+			} else if it.Link && it.Verdict == "edition" { // 같은 묶음에서 먼저 등록한 곡
+				err := tx.QueryRowContext(ctx, `SELECT i.piece_id FROM import_items i JOIN pieces p ON p.id = i.piece_id WHERE i.batch_id = ?1 AND i.id <> ?2 AND i.piece_id IS NOT NULL AND p.trashed_at IS NULL
+					AND i.print <> '' AND i.print = (SELECT print FROM import_items WHERE id = ?2) ORDER BY i.sort_order LIMIT 1`, it.BatchID, it.ID).Scan(&piece)
+				if err != nil && err != sql.ErrNoRows {
+					return err
 				}
 			}
 			title := it.Title

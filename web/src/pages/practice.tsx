@@ -3,7 +3,7 @@ import { FingerDesk } from "../components/finger-desk";
 import { StripMap } from "../components/strip-map";
 import { useRemote, useStand, type Stand } from "../lib/link";
 import type { Analysis } from "../lib/shop";
-import { melodyFirst, partOnly, transposeAll as transpose } from "../music/arrange";
+import { melodyFirst, partOnly, without, transposeAll as transpose } from "../music/arrange";
 import { useFingers } from "../practice/use-fingers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -42,7 +42,7 @@ const tabs: [Tab, string][] = [["play", "연주"], ["pitch", "음정"], ["jangda
 export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
-  const [data, setData] = useState<{ piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[] } | null>(null);
+  const [data, setData] = useState<{ piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[] } | null>(null);
   const [error, setError] = useState("");
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -53,8 +53,8 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
       const [piece, raw, info] = await Promise.all([pid ? get<PieceDetail>(`/pieces/${pid}`) : null, row?.version_id ? getText(`/versions/${row.version_id}/xml`) : null, row?.version_id ? get<{ analysis: Analysis }>(`/versions/${row.version_id}/info`).catch(() => null) : null]);
       const melody = info?.analysis?.melody ?? 0, xml = raw && melodyFirst(raw, melody), order = [melody, ...(info?.analysis?.parts ?? []).map((_, i) => i).filter((i) => i !== melody)];
       // 같은 가락을 겹쳐 적은 파트처럼 기본으로 끄는 반주는 처음부터 소리 내지 않는다
-      const mute = info?.analysis?.accomp ? order.flatMap((p, i) => (i > 0 && !info.analysis.accomp.includes(p) ? [i] : [])) : [];
-      if (live) setData({ piece, row, doc, xml, mute });
+      const mute = info?.analysis?.accomp ? order.flatMap((p, i) => (i > 0 && (row?.parts?.[p]?.mute ?? !info.analysis.accomp.includes(p)) ? [i] : [])) : [], hide = order.flatMap((p, i) => (i > 0 && (row?.parts?.[p]?.hidden ?? spare(info?.analysis?.parts[p])) ? [i] : []));
+      if (live) setData({ piece, row, doc, xml, mute, hide });
     })().catch((e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [id, jeonggan, n]);
@@ -64,8 +64,10 @@ export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
   return <BenchPage key={id} {...data} params={params} />;
 }
 
-interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[] }
-function BenchPage({ piece, row, doc, xml, mute, params }: Data & { params: URLSearchParams }) {
+/** 원본에서 숨겼거나 다른 파트와 똑같은 파트는 처음에 보이지 않는다. 곡의 성부 설정에서 다시 켤 수 있다 */
+const spare = (p?: { hidden: boolean; duplicate?: number }) => !!p && (p.hidden || (p.duplicate ?? -1) >= 0);
+interface Data { piece: PieceDetail | null; row: ScoreRow | null; doc: Doc<Jeonggan> | null; xml: string | null; mute: number[]; hide: number[] }
+function BenchPage({ piece, row, doc, xml, mute, hide, params }: Data & { params: URLSearchParams }) {
   const pf = usePrefs(), phone = usePhone(), [sheetOpen, setSheetOpen] = useState<null | PlayPart>(null);
   const nav = useNavigate();
   const [semis, setSemis] = useState(0);
@@ -86,7 +88,7 @@ function BenchPage({ piece, row, doc, xml, mute, params }: Data & { params: URLS
   const [panel, setPanel] = useState(() => innerWidth >= 900);
   const [picking, setPicking] = useState<null | "from" | "to">(null);
   const noteId = params.get("note") ?? "", [selected, setSelected] = useState<string[]>(noteId ? [noteId] : []);
-  const solo = !!score && score.parts.length > 1 && (pf.solo ?? phone), seen = useMemo(() => { if (!parsed || !("score" in parsed)) return null; if (!solo) return parsed; const x = partOnly(parsed.xml, 0); return { xml: x, score: readScore(x) }; }, [parsed, solo]);
+  const solo = !!score && score.parts.length > 1 && (pf.solo ?? phone), seen = useMemo(() => { if (!parsed || !("score" in parsed)) return null; if (!solo && !hide.length) return parsed; const x = solo ? partOnly(parsed.xml, 0) : without(parsed.xml, hide); return { xml: x, score: readScore(x) }; }, [parsed, solo, hide]);
   const wideLow = phone && matchMedia("(orientation: landscape)").matches, fingers = useFingers(row?.version_id ?? null, !!row && !doc);
   const [multi, setMulti] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
@@ -165,7 +167,7 @@ function BenchPage({ piece, row, doc, xml, mute, params }: Data & { params: URLS
     <div ref={root} className="bench" data-panel={panel ? "open" : "closed"} data-playing={phone && stage.state === "playing" ? "yes" : undefined}>
       <header className="bench-top">
         <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => { const back = params.get("back"); nav(back?.startsWith("/") && !back.startsWith("//") ? back : piece ? `/pieces/${piece.id}` : "/scores"); }}>{phone ? <Icon name="back" /> : "←"}</button>
-        <h1 className="song min-w-0 flex-1 truncate text-base sm:text-lg">{title}</h1>{far.room?.host && far.phones > 0 && <span className="badge badge-good">휴대폰 연결됨</span>}
+        <h1 className="song min-w-0 flex-1 truncate text-base sm:text-lg">{title}{row?.arranged_from && <span className="ml-2 font-sans text-sm font-semibold text-muted">{row.title.replace(title, "").trim() || row.title}</span>}</h1>{far.room?.host && far.phones > 0 && <span className="badge badge-good">휴대폰 연결됨</span>}
         {phone ? <button className="iconbtn" aria-label="악보 보기 설정" onClick={() => setViewOpen(true)}><Icon name="view" /></button> : <>
         <button className="btn btn-small max-w-36 truncate" aria-label={`연습 구간 ${rangeLabel}`} onClick={() => setRangeOpen(true)}>{rangeLabel}</button>
         <span className="hidden px-1 text-sm font-semibold text-muted tabular-nums sm:inline" data-testid="bpm">{bpmNow}BPM</span>
@@ -196,7 +198,7 @@ function BenchPage({ piece, row, doc, xml, mute, params }: Data & { params: URLS
 
       {panel && (
         <BenchPanel onClose={() => setPanel(false)}>
-          <div className="flex flex-none gap-0.5 overflow-x-auto border-b border-line p-1" role="tablist">{tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="h-10 flex-1 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-muted aria-selected:bg-solid aria-selected:text-white" onClick={() => setTab(k)}>{name}</button>)}</div>
+          <div className="flex flex-none overflow-x-auto border-b border-line px-1" role="tablist">{tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{name}</button>)}</div>
           <div className="bench-panel-body" role="tabpanel">
             {tab === "play" && <PlayPanel part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
             {tab === "pitch" && live && <p className="mb-3 rounded-lg bg-tint px-3 py-2 text-sm" role="status">연결한 휴대폰이 듣고 있습니다. 음정만 보이고, 박자는 판단하지 않습니다.</p>}
