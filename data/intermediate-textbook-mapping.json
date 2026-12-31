@@ -1,5 +1,7 @@
 {
   "title": "중급 교재 1~30강",
+  "course": "중급",
+  "document": "중급교재",
   "note": "쪽은 PDF 뷰어 기준 1부터. 62쪽 교재와 도약닷컴의 해금교실 중급 강의 목차(주차별 강의 제목)를 대조했다. 9~12주차는 한 곡의 악보를 그 주차의 강의가 함께 쓴다. 각 범위의 뒤쪽은 손가락 번호가 없는 같은 악보다.",
   "mappings": [
     { "lesson_no": 1, "start_page": 3, "end_page": 4, "score_page": 4, "song_title": "Moon River" },

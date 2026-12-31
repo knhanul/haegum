@@ -148,14 +148,10 @@ func (d *DB) FailScan(ctx context.Context, id, safeError string) error {
 // FinishScan 은 찾은 파일을 DB 와 비교해 미리보기를 저장한다. 아직 아무것도 반영하지 않는다.
 func (d *DB) FinishScan(ctx context.Context, id string, found []library.File) error {
 	return d.tx(ctx, func(tx *sql.Tx) error {
-		known, err := queryAll(ctx, tx, func(r *sql.Rows) (k library.Known, err error) {
-			return k, r.Scan(&k.ID, &k.Path, &k.Kind, &k.Size, &k.MtimeMS, &k.Missing, &k.Lesson)
-		}, `SELECT id, relative_path, kind, size_bytes, mtime_ms, status = 'missing',
-			coalesce((SELECT c.title || ' › ' || l.title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.video_id = m.id LIMIT 1), '') FROM media_files m`)
+		items, counts, err := compareFiles(ctx, tx, found)
 		if err != nil {
 			return err
 		}
-		items, counts := library.Diff(found, known)
 		preview, err := json.Marshal(items)
 		if err != nil {
 			return err
@@ -167,6 +163,23 @@ func (d *DB) FinishScan(ctx context.Context, id string, found []library.File) er
 		return mustChange(tx.ExecContext(ctx, `UPDATE scan_runs SET state = 'ready', finished_at = ?, counts_json = ?, preview_json = ? WHERE id = ? AND state = 'running'`,
 			d.now(), string(cj), string(preview), id))
 	})
+}
+
+// CompareFiles 는 찾은 파일을 DB 와 비교만 한다. 스캔 기록을 남기지 않는다.
+func (d *DB) CompareFiles(ctx context.Context, found []library.File) ([]library.Item, library.Counts, error) {
+	return compareFiles(ctx, d, found)
+}
+
+func compareFiles(ctx context.Context, q querier, found []library.File) ([]library.Item, library.Counts, error) {
+	known, err := queryAll(ctx, q, func(r *sql.Rows) (k library.Known, err error) {
+		return k, r.Scan(&k.ID, &k.Path, &k.Kind, &k.Size, &k.MtimeMS, &k.Missing, &k.Lesson)
+	}, `SELECT id, relative_path, kind, size_bytes, mtime_ms, status = 'missing',
+		coalesce((SELECT c.title || ' › ' || l.title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.video_id = m.id LIMIT 1), '') FROM media_files m`)
+	if err != nil {
+		return nil, library.Counts{}, err
+	}
+	items, counts := library.Diff(found, known)
+	return items, counts, nil
 }
 
 const scanCols = `SELECT id, state, started_at, finished_at, counts_json, coalesce(preview_json, '[]'), safe_error FROM scan_runs`

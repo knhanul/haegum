@@ -35,6 +35,9 @@ func SortOrder(lessonNo, partNo *int) int {
 	return n
 }
 
+// ReasonType 은 이름에 "연주" 가 있어 강의와 연주를 가려야 한다는 뜻이다.
+const ReasonType = "강의인지 연주인지 확인 필요"
+
 var levels = []string{"입문", "기초", "초급", "중급", "고급"}
 
 // CourseLevel 은 과정 이름에서 단계와 기본 순서를 찾는다.
@@ -131,11 +134,11 @@ func Suggest(rel string) (s Suggestion, reasons []string) {
 		s.Type = "performance"
 	case s.LessonNo != nil:
 		if nameHasPerf {
-			reasons = append(reasons, "강의인지 연주인지 확인 필요")
+			reasons = append(reasons, ReasonType)
 		}
 	case nameHasPerf:
 		s.Type = "performance"
-		reasons = append(reasons, "강의인지 연주인지 확인 필요")
+		reasons = append(reasons, ReasonType)
 	default:
 		reasons = append(reasons, "강의 번호를 찾지 못함")
 	}
