@@ -45,6 +45,8 @@ export interface Spec {
   ease: Ease; add: Harmony[]; split: boolean; dropLines: string[]; // 지울 가사 줄. lyric:1 처럼
   keepBars: number[]; // 쉬운 판에서도 원래대로 둘 마디
   easy: boolean; // 초보 권장 범위로 살핀다
+  solo?: boolean; // 겹친 음은 맨 위 음만 남긴다
+  fold?: Record<string, number>; // 옥타브를 접는 음. 음표 id 와 반음 수
   lower: boolean; // 두 줄 악보에서 가락을 뽑을 때 아랫줄을 반주로 남긴다
   hands: Hands; given: Given[]; picks: Picks; breath: number;
 }
@@ -165,9 +167,16 @@ function splitChords(s: Score, melody: Element, index: number, id: string): Elem
   for (const m of kids(lower, "measure")) { m.removeAttribute("id"); kids(m, "harmony").forEach((x) => x.remove()); kids(m, "direction").forEach((x) => x.remove()); }
   return lower;
 }
-/** 한 박 안에 셋 이상 들어찬 빠른 음을 반 박마다 하나로 줄인다. 마디 길이는 바뀌지 않는다 */
-function thin(s: Score, index: number, keep: Set<number>): Set<number> {
-  const done = new Set<number>();
+/** 화음의 맨 위 음만 남긴다. 붙임줄이 걸린 화음도 위 음끼리 이어진다 */
+function topOnly(s: Score, index: number) {
+  const groups = new Map<string, Note[]>();
+  for (const n of s.notes) if (n.part === index && n.midi !== null) { const k = `${n.measure}|${n.at}|${n.voice}|${n.grace}`; groups.set(k, [...(groups.get(k) ?? []), n]); }
+  for (const g of groups.values()) if (g.length > 1) { const top = g.reduce((a, b) => (b.midi! > a.midi! ? b : a)); for (const n of g) if (n !== top) n.el.remove(); kid(top.el, "chord")?.remove(); }
+}
+/** 한 박 안에 셋 이상 들어찬 빠른 음을 반 박마다 하나로 줄인다. 붙점 리듬은 고르게 편다. 마디 길이는 바뀌지 않는다 */
+export interface Thinned { cut: number; even: number }
+function thin(s: Score, index: number, keep: Set<number>): Map<number, Thinned> {
+  const done = new Map<number, Thinned>(), count = (m: number, k: keyof Thinned, n: number) => { const o = done.get(m) ?? { cut: 0, even: 0 }; o[k] += n; done.set(m, o); };
   const byBar = new Map<number, Note[]>();
   for (const n of s.notes) if (n.part === index && !n.chord && !n.grace) byBar.set(n.measure, [...(byBar.get(n.measure) ?? []), n]);
   for (const [mi, list] of byBar) {
@@ -176,6 +185,11 @@ function thin(s: Score, index: number, keep: Set<number>): Set<number> {
     for (const v of new Set(list.map((n) => n.voice))) {
       const row = list.filter((n) => n.voice === v);
       for (let i = 0; i < row.length; i++) {
+        const on = (t: number) => Math.abs(t / half - Math.round(t / half)) < 1e-6, x = row[i], y = row[i + 1];
+        if (y && half === 0.5 && x.midi !== null && y.midi !== null && !x.tuplet && !y.tuplet && !x.tieStart && !y.tieStop && !y.tieStart && !x.tieStop && on(x.at) && Math.abs(x.dur - half * 1.5) < 1e-6 && Math.abs(y.dur - half / 2) < 1e-6 && Math.abs(y.at - x.at - x.dur) < 1e-6) {
+          const du = (num(x.el, "duration") + num(y.el, "duration")) / 2;
+          if (Number.isInteger(du)) { for (const h of [x, y]) for (const e of s.notes.filter((q) => q === h || (q.chord && q.part === index && q.measure === mi && q.voice === v && Math.abs(q.at - h.at) < 1e-6))) { kid(e.el, "duration")!.textContent = String(du); const t = kid(e.el, "type"); if (t) t.textContent = "eighth"; kids(e.el, "dot").forEach((k) => k.remove()); } count(mi, "even", 1); i++; continue; }
+        }
         const a = row[i], end = (Math.floor(a.at / half + 1e-6) + 1) * half;
         if (a.midi === null || a.tuplet || a.dur >= half - 1e-6 || Math.abs(a.at / half - Math.round(a.at / half)) > 1e-6) continue;
         const rest: Note[] = [];
@@ -185,12 +199,15 @@ function thin(s: Score, index: number, keep: Set<number>): Set<number> {
         rest.forEach((n) => { s.notes.filter((x) => x.chord && x.part === index && x.measure === mi && x.voice === v && Math.abs(x.at - n.at) < 1e-6).forEach((x) => x.el.remove()); n.el.remove(); });
         const type = ({ 0.5: "eighth", 0.25: "16th", 1: "quarter", 0.75: "eighth" } as Record<number, string>)[half];
         for (const x of [a, ...s.notes.filter((x) => x.chord && x.part === index && x.measure === mi && x.voice === v && Math.abs(x.at - a.at) < 1e-6)]) { kid(x.el, "duration")!.textContent = String(du); const t = kid(x.el, "type"); if (t && type) t.textContent = type; kids(x.el, "dot").forEach((e) => e.remove()); if (half === 0.75 && t) t.after(make(s.doc, "dot")); }
-        i += rest.length; done.add(mi);
+        i += rest.length; count(mi, "cut", rest.length);
       }
     }
   }
   return done;
 }
+
+/** 쉽게 줄이면 마디마다 몇 음이 빠지고 몇 곳의 붙점이 펴지는지 미리 센다. 원본은 건드리지 않는다 */
+export const thinned = (xml: string, index: number) => { const s = readScore(xml); s.notes.filter((n) => n.part === index && n.grace).forEach((n) => n.el.remove()); return thin(readScore(s.doc), index, new Set()); };
 
 export function arrange(xml: string, o: Spec): Arranged {
   let s = readScore(xml);
@@ -207,7 +224,9 @@ export function arrange(xml: string, o: Spec): Arranged {
     melody.replaceChildren(...kids(top, "measure"));
     s = readScore(d);
   }
-  if (o.ease !== "same") { const keep = new Set(o.keepBars); s.notes.filter((n) => n.part === o.melody && n.grace && !keep.has(n.measure)).forEach((n) => { eased.add(n.measure); n.el.remove(); }); if (o.ease === "easy") thin(readScore(d), o.melody, keep).forEach((m) => eased.add(m)); s = readScore(d); }
+  if (o.fold && Object.keys(o.fold).length) { for (const n of s.notes) { const v = n.part === o.melody && n.pitch ? o.fold[n.id] : 0; if (v) kid(n.el, "pitch")!.replaceWith(pitchEl(d, { ...n.pitch!, octave: n.pitch!.octave + v / 12 })); } s = readScore(d); }
+  if (o.solo) { topOnly(s, o.melody); s = readScore(d); }
+  if (o.ease !== "same") { const keep = new Set(o.keepBars); s.notes.filter((n) => n.part === o.melody && n.grace && !keep.has(n.measure)).forEach((n) => { eased.add(n.measure); n.el.remove(); }); if (o.ease === "easy") thin(readScore(d), o.melody, keep).forEach((_, m) => eased.add(m)); s = readScore(d); }
   if (o.dropLines.length) for (const e of all(melody, "lyric")) if (o.dropLines.includes(`lyric:${e.getAttribute("number") || "1"}`)) e.remove();
   // 반주의 지판 글자는 그대로 두고, 선율에 붙은 해금용 운지 표시만 다른 악기에서는 뺀다
   if (o.profile.family !== "haegum") for (const t of all(melody, "technical")) for (const e of Array.from(t.children)) if (["fingering", "string", "fret"].includes(e.localName) || (o.profile.family !== "bowed" && ["up-bow", "down-bow"].includes(e.localName))) e.remove(); // 활이 없는 악기에는 활 표시도 뺀다

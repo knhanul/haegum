@@ -110,7 +110,7 @@ type Candidate struct {
 	Songs    int      `json:"songs"`  // 이 기호를 쓴 곡 수(곡마다 한 표)
 	OutOf    int      `json:"out_of"` // 같은 조건의 자리가 있는 곡 수
 	Count    int      `json:"count"`  // 나온 횟수
-	Level    string   `json:"level"`  // personal same similar pitch
+	Level    string   `json:"level"`  // personal same similar chart chart_alt pitch
 	Reasons  []string `json:"reasons"`
 	Sources  []Source `json:"sources"`
 	Rejected bool     `json:"rejected"`
@@ -122,9 +122,19 @@ type Result struct {
 	Candidates []Candidate `json:"candidates"`
 }
 
+// Chart 는 운지표의 한 칸이다.
+type Chart struct{ Raw, Alt string }
+
+// Draftable 은 초안으로 넣어도 되는 자리다. 사람이 정한 사례나 운지표에서 나온 후보가 맨 앞이고 갈리지 않았을 때만이다.
+// 높이만 같은 사례는 앞뒤가 달라 초안에 쓰지 않는다.
+func (r Result) Draftable() bool {
+	return len(r.Candidates) > 0 && !r.Candidates[0].Rejected && r.Status != Held && r.Candidates[0].Level != "pitch"
+}
+
 type Dict struct {
 	byMidi map[int][]*Case
 	Same   map[string]string // 바꿔 써도 되는 기호 → 대표 기호
+	Chart  map[int]Chart     // 사용자가 적은 운지표. 사례가 없는 음의 기본 운지로 쓴다
 	Low    int               // 두 줄로 낼 수 있는 가장 낮은 음. 모르면 0
 }
 
@@ -231,7 +241,8 @@ func (d *Dict) Recommend(s Spot, prevRaw, skip string, rejected map[string]bool)
 			similar = append(similar, c)
 		}
 	}
-	if len(pitch) == 0 {
+	chart, listed := d.Chart[s.Midi]
+	if len(pitch) == 0 && !listed {
 		return Result{Status: Held, Hold: "확인한 악보에 같은 높이의 사례가 없습니다", Candidates: []Candidate{}}
 	}
 	mine := vote(personal, "personal")
@@ -247,7 +258,14 @@ func (d *Dict) Recommend(s Spot, prevRaw, skip string, rejected map[string]bool)
 	res := Result{Candidates: []Candidate{}}
 	have := map[string]bool{}
 	var back []Candidate
-	for _, t := range []tally{mine, ctx, one} {
+	sheet := tally{}
+	if listed {
+		sheet.list = append(sheet.list, Candidate{Raw: chart.Raw, Level: "chart", Sources: []Source{}})
+		if chart.Alt != "" {
+			sheet.list = append(sheet.list, Candidate{Raw: chart.Alt, Level: "chart_alt", Sources: []Source{}})
+		}
+	}
+	for _, t := range []tally{mine, ctx, sheet, one} {
 		for _, c := range t.list {
 			if have[c.Raw] || len(res.Candidates)+len(back) >= 3 {
 				continue
@@ -273,6 +291,8 @@ func (d *Dict) Recommend(s Spot, prevRaw, skip string, rejected map[string]bool)
 	switch {
 	case top.Rejected:
 		res.Status, res.Hold = Held, "남은 후보를 모두 거절했습니다"
+	case top.Level == "chart" || top.Level == "chart_alt":
+		res.Status = Review
 	case len(mine.list) > 1 && mine.list[0].Songs == mine.list[1].Songs && canon(mine.list[0].Raw) != canon(mine.list[1].Raw):
 		res.Status, res.Hold = Held, "직접 확정한 운지가 서로 다릅니다"
 	case len(mine.list) == 0 && len(ctx.list) > 1 && ctx.list[0].Songs == ctx.list[1].Songs && canon(ctx.list[0].Raw) != canon(ctx.list[1].Raw):
@@ -354,6 +374,10 @@ func reasons(s Spot, c Candidate, prevRaw string) (out []string) {
 		out = append(out, "똑같은 진행: "+from(), to(true))
 	case "similar":
 		out = append(out, "비슷한 진행: "+from(), to(false))
+	case "chart":
+		out = append(out, "운지표에 적은 기본 운지입니다")
+	case "chart_alt":
+		out = append(out, "운지표에 적은 다른 자리의 운지입니다")
 	default:
 		out = append(out, "높이만 같은 자리입니다. 앞뒤 진행은 다릅니다")
 	}

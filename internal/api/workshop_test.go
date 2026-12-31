@@ -444,6 +444,67 @@ func TestWorkshopDictionary(t *testing.T) {
 	if p := look(firstVersion, "overwrite", true); p.Changes != 0 {
 		t.Fatal("원본 기호를 바꾸려 함", p.Changes)
 	}
+	// 운지표: 사용자가 적은 음에만 초안을 넣고, 넣은 초안은 근거가 되지 않는다
+	_, blank := e.importXML("blank", scoretest.Make(778, "운지표 곡", scoretest.Options{Bars: 16}).XML())
+	var sheet struct{ ID string }
+	e.json("POST", "/fingering/systems", map[string]any{"name": "운지표만", "kind": "teacher", "tuning": map[string]any{}}, 200, &sheet)
+	var pv struct {
+		preview
+		Drafts int
+	}
+	ask := map[string]any{"version_id": blank, "system_id": sheet.ID}
+	if e.json("POST", "/fingering/preview", ask, 200, &pv); pv.Drafts != 0 || pv.Held != len(pv.Notes) {
+		t.Fatal("운지표가 비었는데 초안이 있음", pv.Drafts)
+	}
+	low, same := pv.Notes[0].Midi, 0
+	for _, n := range pv.Notes {
+		if n.Midi == low {
+			same++
+		}
+	}
+	var rows []store.ChartRow
+	e.json("PUT", "/fingering/systems/"+sheet.ID+"/chart", map[string]any{"rows": []any{map[string]any{"midi": low, "raw": " 1 ", "alt": "2"}, map[string]any{"midi": low + 1, "raw": ""}}}, 200, &rows)
+	if len(rows) != 1 || rows[0].Raw != "1" || rows[0].Alt != "2" {
+		t.Fatal("운지표", rows)
+	}
+	if e.json("POST", "/fingering/preview", ask, 200, &pv); pv.Drafts != same || pv.Changes != 0 {
+		t.Fatal("초안 수", pv.Drafts, same, pv.Changes)
+	}
+	if r := apply("draft-one-1", pv.preview, map[string]any{"draft": true}, 200); r.Applied != same {
+		t.Fatal("초안 적용", r.Applied, same)
+	}
+	if e.json("POST", "/fingering/rebuild", map[string]any{}, 200, &after); after.Cases != rb.Cases {
+		t.Fatal("초안이 근거가 됨", after.Cases)
+	}
+	// 악기를 첼로로 바꾸면 사례에서 빠지고 해금 운지를 추천하지 않는다. 되돌리면 돌아온다
+	var own struct {
+		ScoreID string `json:"score_id"`
+	}
+	e.json("GET", "/versions/"+firstVersion+"/info", nil, 200, &own)
+	var facts []*store.ScoreFacts
+	e.json("GET", "/facts", nil, 200, &facts)
+	for _, f := range facts {
+		if f.Instrument != "haegum" || f.Arranged {
+			t.Fatal("적지 않은 악기는 해금", f)
+		}
+		if f.VersionID == firstVersion {
+			own.ScoreID = f.ScoreID
+		}
+	}
+	e.json("PATCH", "/scores/"+own.ScoreID, map[string]any{"instrument": "cello"}, 200, nil)
+	var cases []any
+	e.json("GET", "/fingering/systems/"+sys.ID+"/cases?raw=", nil, 200, &cases)
+	if res, _ := e.do("POST", "/api/v1/fingering/preview", map[string]any{"version_id": firstVersion, "system_id": sys.ID}); res.StatusCode != 400 {
+		t.Fatal("첼로 악보에 해금 운지를 추천함", res.StatusCode)
+	}
+	if e.json("POST", "/fingering/rebuild", map[string]any{}, 200, &after); after.Cases >= rb.Cases {
+		t.Fatal("첼로 악보가 해금 사례에 남음", after.Cases)
+	}
+	e.json("PATCH", "/scores/"+own.ScoreID, map[string]any{"instrument": "나쁜 값"}, 400, nil)
+	e.json("PATCH", "/scores/"+own.ScoreID, map[string]any{"instrument": "haegum"}, 200, nil)
+	if e.json("POST", "/fingering/rebuild", map[string]any{}, 200, &after); after.Cases != rb.Cases {
+		t.Fatal("해금으로 되돌린 뒤 사례", after.Cases)
+	}
 	// 백업을 다른 사람이 볼 수 없고, 본인은 미리 보고 되살린다
 	raw := e.raw("GET", "/fingering/backup", nil, 200)
 	var rep map[string]any
@@ -460,7 +521,7 @@ func TestWorkshopDictionary(t *testing.T) {
 	e.newBrowser()
 	e.idp.Subject = nunitest.Admin
 	e.login()
-	for _, c := range [][2]string{{"GET", "/fingering/layers/" + target}, {"GET", "/versions/" + target + "/info"}, {"GET", "/fingering/systems/" + sys.ID + "/symbols"}, {"GET", "/fingering/systems/" + sys.ID + "/cases"}, {"GET", "/fingering/systems/" + sys.ID + "/evaluation"}, {"POST", "/fingering/batches/" + one.BatchID + "/undo"}} {
+	for _, c := range [][2]string{{"GET", "/fingering/layers/" + target}, {"GET", "/versions/" + target + "/info"}, {"GET", "/fingering/systems/" + sys.ID + "/symbols"}, {"GET", "/fingering/systems/" + sys.ID + "/chart"}, {"GET", "/fingering/systems/" + sys.ID + "/cases"}, {"GET", "/fingering/systems/" + sys.ID + "/evaluation"}, {"POST", "/fingering/batches/" + one.BatchID + "/undo"}} {
 		var body any
 		if c[0] == "POST" {
 			body = map[string]any{}

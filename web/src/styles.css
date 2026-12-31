@@ -525,3 +525,11 @@ body:has(.band) { --band: 44px; padding-top: 44px; }
 .song-wave-big { height: 128px; cursor: pointer; }
 .song-wave-all { height: 30px; border-top: 1px solid var(--c-line); cursor: pointer; }
 @media (max-width: 639px), (max-height: 500px) { .song-wave-big { height: 88px; } .song-wave-all { height: 26px; } }
+
+/* 악보를 바꿔 보는 단추 묶음. 눌린 것만 바탕을 채운다 */
+.seg-btns { display: flex; flex: 0 1 auto; border: 1px solid var(--c-edge); border-radius: 6px; overflow: hidden; }
+.seg-btns button { min-height: 32px; padding: 2px 12px; font-size: 14px; font-weight: 600; white-space: nowrap; background: var(--c-panel); }
+.seg-btns button + button { border-left: 1px solid var(--c-edge); }
+.seg-btns button:hover { background: var(--c-tint); }
+.seg-btns button[aria-pressed="true"] { background: var(--c-blue); color: #fff; }
+@media (max-width: 1080px) { .piece-view .desk-bar { flex-wrap: wrap; } .piece-view .desk-bar h1 { flex: 1; } .piece-view .seg-btns { order: 5; } }

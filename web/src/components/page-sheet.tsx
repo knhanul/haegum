@@ -42,7 +42,7 @@ type Tab = "play" | "pitch" | "finger" | "lesson" | "memo";
 /** 아직 연주용으로 바꾸지 않은 악보. 시간 정보가 없으므로 소리와 악보를 맞추지 않는다 */
 export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
   const phone = usePhone(), pf = usePrefs(), nav = useNavigate(), [params] = useSearchParams(), at = Number(params.get("page"));
-  const first = row.start_page ?? 1, fileList = row.files, isPdf = row.format === "pdf", images = row.format === "image";
+  const first = row.start_page ?? 1, fileList = row.files, isPdf = row.format === "pdf" || row.format === "textbook", images = row.format === "image";
   const [page, setPage] = useState(at > 0 ? at : images ? 1 : first), [zoom, setZoom] = useState(1);
   const [tab, setTab] = useState<Tab>("play"), [panel, setPanel] = useState(() => innerWidth >= 900);
   const [m, setM] = useState<Metronome>(() => ({ ...defaultMetronome, bpm: piece.state.last?.score_id === row.id ? piece.state.last.bpm ?? 72 : 72 }));
@@ -84,7 +84,7 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
       <header className="bench-top">
         <button className="iconbtn text-xl" aria-label="돌아가기" onClick={() => nav(`/pieces/${piece.id}`)}>{phone ? <Icon name="back" /> : "←"}</button>
         <h1 className="min-w-0 flex-1 truncate text-base sm:text-lg">{piece.title} <span className="text-sm font-medium text-muted">{editionName(row.edition)}</span></h1>
-        {row.notation === "jeonggan" ? <Link className="btn btn-small" to={`/pieces/${piece.id}#jeonggan`}>정간보로 옮기기</Link> : row.format !== "midi" && <Link className="btn btn-small btn-primary" to={`/convert/${row.id}`}>연주용으로 변환</Link>}
+        {row.notation === "jeonggan" ? <Link className="btn btn-small" to={`/arrange?piece=${piece.id}#jeonggan`}>정간보로 옮기기</Link> : row.format !== "midi" && <Link className="btn btn-small btn-primary" to={`/convert/${row.id}`}>연주용으로 변환</Link>}
         {!phone && <button className="iconbtn" aria-label="연습 도구" aria-pressed={panel} onClick={() => setPanel(!panel)}><Icon name="tools" /></button>}
       </header>
       {phone && <nav className="bench-chips strip" aria-label="연습 설정">
@@ -100,7 +100,7 @@ export function PageSheet({ row, piece }: { row: Score; piece: PieceDetail }) {
       </section>
       {panel && (
         <BenchPanel onClose={() => setPanel(false)}>
-          <div className="flex flex-none border-b border-line px-1" role="tablist">{([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{n}</button>)}</div>
+          <div className="flex flex-none border-b border-line px-1" role="tablist">{(([["play", "연주"], ["pitch", "음정"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]] as [Tab, string][]).filter(([k]) => k !== "finger" || !row.instrument || row.instrument === "haegum")).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{n}</button>)}</div>
           <div className="bench-panel-body grid content-start gap-4" role="tabpanel">
             {tab === "play" && <>
               <p className="rounded-xl bg-tint px-3 py-2 text-sm">이 악보는 아직 음과 박의 정보가 없습니다. 메트로놈이나 장단에 맞춰 직접 보고 켭니다.</p>

@@ -114,7 +114,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
 
   await step("작업실: 고친 악보를 MuseScore 파일로 만들고 다시 열어 견줌", async () => {
     await go(`/pieces/${sample.piece_id}`);
-    await btn("더 보기").first().click();
+    await btn("곡 정보").click(); await p.getByRole("button", { name: /파일 관리$/ }).first().click();
     await p.getByRole("combobox", { name: "파일 형식" }).selectOption("mscz");
     await btn("만들기").click();
     await p.getByText(/다시 열어 비교했/).waitFor({ timeout: 40000 });
@@ -234,7 +234,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
 
   await step("작업실: 저장한 악보는 인터넷 없이 열리고, 로그아웃하면 지워짐", async () => {
     await go(`/pieces/${sample.piece_id}`, m);
-    await m.getByRole("button", { name: /더 보기$/ }).first().tap();
+    await btn("곡 정보", m).tap(); await m.getByRole("button", { name: /파일 관리$/ }).first().tap();
     await btn("이 기기에 저장", m).tap();
     await m.getByText(/이 기기에 저장했습니다/).waitFor({ timeout: 20000 });
     await m.goto(origin + "/"); await m.locator("main").waitFor(); await sleep(500);
@@ -257,7 +257,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     try {
       await send("POST", "/watches/scan");
       await sleep(1500);
-      assert.equal((await get("/facts")).filter((f) => !f.instrument).length, 28);
+      assert.equal((await get("/facts")).filter((f) => !f.arranged).length, 28);
       await go(`/practice/${sample.score_id}`);
       await notes();
     } finally { fs.renameSync(src + "-off", src); }

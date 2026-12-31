@@ -50,14 +50,14 @@ export interface PieceState { last?: { score_id?: string; doc_id?: string; from?
 export interface Piece {
   id: string; shared: boolean; title: string; composer: string; form: string; genre: string; level: string; jangdan: string; tags: string[]; trashed_at?: number;
   favorite: boolean; practicing: boolean; rating: number; goal: string; state: PieceState; practiced_at: number | null;
-  notations: string; section_jang: string; score_count: number; lesson_count: number; playable: number; unreviewed: number; converting: number; jeonggan_count: number;
+  notations: string; section_jang: string; score_count: number; lesson_count: number; playable: number; unreviewed: number; converting: number; jeonggan_count: number; instruments: string; // 쉼표로 나눈 악기
 }
 export interface Section { id: string; title: string; jangdan: string }
 export interface FileView { rotate?: number; corners?: [number, number][]; contrast?: number; tilt?: number }
 export interface ScoreFile { file_id: string; name: string; mime: string; size_bytes: number; state: string; view: FileView }
 export interface Job { id: string; score_id: string; state: "queued" | "running" | "review" | "done" | "failed" | "cancelled"; options: unknown; attempt: number; message: string; log: string; version_id: string | null; pages: number; pages_done: number; created_at: number; started_at: number | null; finished_at: number | null }
 export interface Score {
-  id: string; piece_id: string; piece_title: string; section_id: string | null; shared: boolean; title: string; edition: string; format: "pdf" | "image" | "musicxml" | "midi"; notation: "staff" | "jeonggan";
+  id: string; piece_id: string; piece_title: string; section_id: string | null; shared: boolean; title: string; edition: string; format: "pdf" | "textbook" | "image" | "musicxml" | "midi"; notation: "staff" | "jeonggan";
   document_id: string | null; page_count: number | null; start_page: number | null; end_page: number | null; version_id: string | null; version_no: number | null; reviewed: boolean | null; trashed_at?: number; files: ScoreFile[]; job: Job | null;
   src_format: string; instrument: string; arranged_from: string | null; arrange: Arrangement | Record<string, never>; parts: Record<string, PartSetting>; origin: string | null; engine: EngineJob | null;
 }

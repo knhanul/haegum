@@ -158,6 +158,7 @@ type Preview struct {
 	DictRev    int64          `json:"dict_rev"`
 	Notes      []*NotePreview `json:"notes"`
 	Changes    int            `json:"changes"` // 근거 충분만 넣을 때 바뀌는 수
+	Drafts     int            `json:"drafts"`  // 초안으로 넣을 수 있는 수. 근거 충분에 운지표와 비슷한 진행을 더한다
 	Candidates int            `json:"candidates"`
 	Held       int            `json:"held"`
 	Protected  int            `json:"protected"`
@@ -185,6 +186,11 @@ func (d *DB) PreviewFingers(ctx context.Context, userID string, in PreviewInput)
 	if err != nil {
 		return nil, err
 	}
+	chart, err := d.Chart(ctx, userID, in.SystemID)
+	if err != nil {
+		return nil, err
+	}
+	dict.Chart = chartOf(chart)
 	layer, err := d.Layer(ctx, userID, in.VersionID)
 	if err != nil {
 		return nil, err
@@ -256,7 +262,7 @@ func (d *DB) PreviewFingers(ctx context.Context, userID string, in PreviewInput)
 		inside := (in.From == nil || s.Measure >= *in.From) && (in.To == nil || s.Measure <= *in.To) && (len(want) == 0 || want[s.NoteID])
 		if n.State == "open" || inside && in.Compare {
 			n.Result = dict.Recommend(s, now[s.PrevID], "", rejected[s.Context()])
-			if n.State == "open" && n.Status == fingering.Sufficient {
+			if n.State == "open" && n.Draftable() {
 				now[s.NoteID] = n.Candidates[0].Raw
 			}
 		} else {
@@ -275,6 +281,9 @@ func (d *DB) PreviewFingers(ctx context.Context, userID string, in PreviewInput)
 				unknown[c.Raw] = true
 				p.Unknown = append(p.Unknown, c.Raw)
 			}
+		}
+		if n.Draftable() {
+			p.Drafts++
 		}
 		switch n.Status {
 		case fingering.Held:
@@ -306,6 +315,7 @@ type ApplyInput struct {
 	BaseRev   int64             `json:"base_rev"`
 	Picks     map[string]string `json:"picks"`  // 음표 id → 고른 후보
 	Enough    bool              `json:"enough"` // 근거 충분만 한꺼번에
+	Draft     bool              `json:"draft"`  // 초안. 근거 충분에 더해 운지표와 확인한 진행까지 넣는다
 	Key       string            `json:"key"`    // 같은 요청을 두 번 보내도 한 번만 적용한다
 }
 type FingerResult struct {
@@ -350,7 +360,11 @@ func (d *DB) ApplyFingers(ctx context.Context, userID string, in ApplyInput) (re
 		var changes []change
 		for _, n := range p.Notes {
 			raw := ""
-			if in.Enough {
+			if in.Draft {
+				if n.State == "open" && n.Draftable() {
+					raw = n.Candidates[0].Raw
+				}
+			} else if in.Enough {
 				if n.State == "open" && n.Status == fingering.Sufficient {
 					raw = n.Candidates[0].Raw
 				}

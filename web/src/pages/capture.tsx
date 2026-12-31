@@ -4,6 +4,7 @@ import { uploadFile } from "../audio/recorder";
 import { imageSource, PageAdjust } from "../components/page-adjust";
 import { Bar, Check, Failed, Icon, Modal, Page } from "../components/ui";
 import { api, useGet } from "../lib/api";
+import { InstrumentSelect } from "../lib/instruments";
 import { plain } from "../lib/format";
 import { usePhone } from "../lib/phone";
 import type { FileView, Piece, Score } from "../lib/types";
@@ -32,13 +33,14 @@ export default function CapturePage() {
     }
   };
   const move = (i: number, d: number) => setShots((v) => { const n = [...v], [x] = n.splice(i, 1); n.splice(i + d, 0, x); return n; });
+  const [instrument, setInstrument] = useState("haegum");
   const save = async () => {
     setErr("");
     try {
       const ids: string[] = [];
       for (const [i, s] of shots.entries()) ids.push((await uploadFile(s.file, "score", s.file.name || `${i + 1}쪽.jpg`, (p) => setBusy({ t: `${i + 1}/${shots.length}쪽 올리는 중`, p: ((i + p) / shots.length) * 100 }))).id);
       const piece = same?.id ?? (await api<Piece>("POST", "/pieces", { title: title.trim() })).id;
-      const s = await api<Score>("POST", "/scores", { piece_id: piece, title: "촬영한 악보", format: "image", notation: "staff", edition: "original", files: shots.map((x, i) => ({ file_id: ids[i], view: x.view })) });
+      const s = await api<Score>("POST", "/scores", { piece_id: piece, title: "촬영한 악보", format: "image", notation: "staff", edition: "original", instrument, files: shots.map((x, i) => ({ file_id: ids[i], view: x.view })) });
       nav(read ? `/convert/${s.id}` : `/pieces/${piece}`, { replace: true });
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
@@ -55,6 +57,7 @@ export default function CapturePage() {
           <ol className="grid gap-3">{shots.map((s, i) => <li key={s.key} className="flex gap-3 border-b border-line pb-3"><button aria-label={`${i + 1}쪽 맞추기`} onClick={() => setEdit(s.key)}><img src={s.url} alt={`${i + 1}쪽`} className="h-28 w-21 rounded border border-line object-cover" style={{ rotate: `${s.view.rotate ?? 0}deg` }} /></button><div className="min-w-0 flex-1"><b>{i + 1}쪽</b>{s.warn && <p className="text-sm text-warn">{s.warn}</p>}<div className="mt-2 flex flex-wrap gap-1.5">{shoot("다시 찍기", false, s.key)}<button className="btn btn-small" onClick={() => setEdit(s.key)}>자르기</button><button className="btn btn-small" aria-label="앞으로" disabled={!i} onClick={() => move(i, -1)}>↑</button><button className="btn btn-small" aria-label="뒤로" disabled={i === shots.length - 1} onClick={() => move(i, 1)}>↓</button><button className="btn btn-small" onClick={() => setShots((v) => v.filter((x) => x !== s))}>빼기</button></div></div></li>)}</ol>
           <label className="grid gap-1 text-sm">곡 이름<input className="field text-base" value={title} onChange={(e) => setTitle(e.target.value)} list="titles" /><datalist id="titles">{pieces.data?.map((p) => <option key={p.id} value={p.title} />)}</datalist></label>
           {same && <p className="text-sm text-muted">이미 있는 곡 아래에 새 악보로 넣습니다.</p>}
+          <div className="grid gap-1 text-sm"><span>악기</span><InstrumentSelect value={instrument} onChange={setInstrument} /></div>
           <Check label="음표로 바꾸기" hint="사진을 읽어 소리 나는 악보로 만듭니다. 읽은 뒤 틀린 음을 고칠 수 있습니다" on={read} onChange={setRead} />
           {busy ? <div role="status"><p className="mb-2 text-sm">{busy.t}</p><Bar percent={busy.p} label="올리기" /></div> : <button className="btn btn-primary min-h-14 text-lg" disabled={!title.trim()} onClick={() => void save()}>{shots.length}쪽 저장</button>}
         </>}

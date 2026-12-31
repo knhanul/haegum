@@ -234,7 +234,7 @@ func (d *DB) LineGroups(ctx context.Context, userID string) ([]*LineGroup, error
 		return g, err
 	}, `SELECT l.version_id, l.part, l.line, l.shape, l.hint, l.stats_json, l.role, l.system_id, l.confirmed_at IS NOT NULL, p.id, p.title, s.id, v.origin = 'omr' AND v.reviewed = 0
 		FROM symbol_lines l JOIN score_versions v ON v.id = l.version_id JOIN scores s ON s.id = v.score_id JOIN pieces p ON p.id = s.piece_id
-		WHERE v.owner_id = ? AND v.is_current = 1 AND s.trashed_at IS NULL AND p.trashed_at IS NULL AND s.arranged_from IS NULL ORDER BY p.title, l.part, l.line`, userID)
+		WHERE v.owner_id = ? AND v.is_current = 1 AND s.trashed_at IS NULL AND p.trashed_at IS NULL AND s.arranged_from IS NULL AND s.instrument IN ('', 'haegum') ORDER BY p.title, l.part, l.line`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -618,6 +618,7 @@ type BackupSystem struct {
 	Kind     string          `json:"kind"`
 	Tuning   json.RawMessage `json:"tuning"`
 	Meanings []Meaning       `json:"meanings"`
+	Chart    []ChartRow      `json:"chart,omitempty"` // 3.3 부터 담는다
 }
 type BackupLine struct {
 	SHA256 string `json:"sha256"` // 원본 파일. 다른 서버에서도 같은 악보를 찾는다
@@ -657,7 +658,11 @@ func (d *DB) BackupDict(ctx context.Context, userID string) (*DictBackup, error)
 		if err != nil {
 			return nil, err
 		}
-		b.Systems = append(b.Systems, BackupSystem{s.Name, s.Kind, s.Tuning, m})
+		chart, err := d.Chart(ctx, userID, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		b.Systems = append(b.Systems, BackupSystem{s.Name, s.Kind, s.Tuning, m, chart})
 	}
 	b.Lines, err = queryAll(ctx, d, func(r *sql.Rows) (l BackupLine, err error) {
 		return l, r.Scan(&l.SHA256, &l.Title, &l.Part, &l.Line, &l.Role, &l.System)
@@ -683,6 +688,7 @@ type RestoreReport struct {
 	Lost      []string `json:"lost"`      // 원본 악보를 찾지 못한 것
 	Lines     int      `json:"lines"`
 	Personal  int      `json:"personal"`
+	Chart     int      `json:"chart"` // 새로 넣는 운지표의 음
 }
 
 // RestoreDict 는 지금 있는 값을 덮어쓰지 않는다. 다른 값은 충돌로 알려 준다.
@@ -717,6 +723,25 @@ func (d *DB) RestoreDict(ctx context.Context, userID string, b *DictBackup, appl
 				return err
 			}
 			ids[s.Name] = id
+			for _, c := range s.Chart {
+				if c.Midi < 0 || c.Midi > 127 || !cleanMark(&c.Raw) || !cleanMark(&c.Alt) || c.Raw == "" {
+					continue
+				}
+				old, err := queryOne(ctx, tx, scanChart, `SELECT midi, raw, alt FROM finger_charts WHERE system_id = ? AND midi = ?`, id, c.Midi)
+				switch {
+				case err == ErrNotFound:
+					rep.Chart++
+					if _, err := tx.ExecContext(ctx, `INSERT INTO finger_charts VALUES (?, ?, ?, ?, ?)`, id, c.Midi, c.Raw, c.Alt, now); err != nil {
+						return err
+					}
+				case err != nil:
+					return err
+				case old == c:
+					rep.Same++
+				default:
+					note(&rep.Conflicts, s.Name+"의 운지표에서 "+notation.Name(c.Midi)+" 운지가 지금과 다릅니다")
+				}
+			}
 			for _, m := range s.Meanings {
 				if m.Raw == "" || checkJSON(m.Data, 4096) != nil {
 					continue

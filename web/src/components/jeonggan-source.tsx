@@ -15,7 +15,7 @@ interface Props { pieceId: string; scoreId: string | null; per: number; at: numb
 
 /** 정간보의 원본. PDF 나 사진이면 칸 자리를 표시해 같은 칸을 오가고, 연주용 오선보면 같은 때의 마디를 보여 준다 */
 export function JeongganSource({ pieceId, scoreId, per, at, playing, grids, onGrids, onCell, onClose }: Props) {
-  const piece = useGet<PieceDetail>(`/pieces/${pieceId}`), list = useMemo(() => (piece.data?.scores ?? []).filter((s) => s.version_id || s.format === "pdf" || s.format === "image"), [piece.data]);
+  const piece = useGet<PieceDetail>(`/pieces/${pieceId}`), list = useMemo(() => (piece.data?.scores ?? []).filter((s) => s.version_id || s.format === "pdf" || s.format === "textbook" || s.format === "image"), [piece.data]);
   const [id, setId] = useState<string | null>(null);
   const row = list.find((s) => s.id === (id ?? grids[0]?.score ?? scoreId)) ?? list.find((s) => s.notation === "jeonggan") ?? list[0];
   useEffect(() => closePdf, []);

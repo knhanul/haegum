@@ -69,6 +69,6 @@ const bottom = [
 function PhoneShell() {
   useSpot();
   const { pathname } = useLocation();
-  if (/^\/arrange\/./.test(pathname)) return <Outlet />; // 악보와 재생 단추가 화면을 모두 쓴다
+  if (/^\/(arrange|pieces)\/./.test(pathname)) return <Outlet />; // 악보와 재생 단추가 화면을 모두 쓴다
   return <><Outlet /><nav className="tabbar" aria-label="메뉴">{bottom.map((t) => <Link key={t.to} to={t.to} aria-current={t.on(pathname) ? "page" : undefined}>{t.glyph ? <Glyph name={t.glyph} size={23} /> : <Icon name="tools" size={23} />}{t.name}</Link>)}</nav></>;
 }

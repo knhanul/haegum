@@ -25,9 +25,9 @@ export function hardness(f: Facts): Hard {
   if (!why.length) why.push(`음역이 좁고(${range}반음) 빠른 음과 도약이 적습니다${dense ? `. 평균 1초에 ${dense.toFixed(1)}음입니다` : ""}`);
   return { score: v, name: v <= 1 ? "쉬움" : v <= 4 ? "보통" : "어려움", why };
 }
-export function songs(pieces: Piece[], facts: Facts[]): Song[] {
+export function songs(pieces: Piece[], facts: Facts[], inst = ""): Song[] {
   const by = new Map<string, Facts[]>(); for (const f of facts) by.set(f.piece_id, [...(by.get(f.piece_id) ?? []), f]);
-  return pieces.map((piece) => { const l = by.get(piece.id) ?? [], main = l.find((f) => !f.instrument) ?? l[0]; return { piece, facts: l, main, hard: main && hardness(main) }; });
+  return pieces.map((piece) => { const l = by.get(piece.id) ?? [], main = (inst && l.find((f) => f.instrument === inst)) || (l.find((f) => !f.arranged) ?? l[0]); return { piece, facts: l, main, hard: main && hardness(main) }; });
 }
 const m = (s: Song) => s.main?.analysis, low = (s: Song) => part(s.main)?.low ?? 0, high = (s: Song) => part(s.main)?.high ?? 999;
 const NOTE: Record<string, number> = { 도: 0, 레: 2, 미: 4, 파: 5, 솔: 7, 라: 9, 시: 11, C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

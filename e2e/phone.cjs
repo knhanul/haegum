@@ -107,10 +107,11 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await p.waitForURL(/\/pieces\//);
     piece = p.url().split("/").pop();
     score = (await get(`/pieces/${piece}`)).scores[0].id;
-    await p.getByText("연주 가능").first().waitFor();
+    await p.locator("g.note").first().waitFor();
     await sleep(300);
     await shot(p, "86-piece");
-    await p.locator(".dock").getByRole("link", { name: "연습하기" }).tap();
+    await btn("곡 정보").tap(); await p.getByRole("button", { name: /파일 관리$/ }).first().waitFor(); await btn("닫기").tap();
+    await p.locator(".phone-bar").getByRole("link", { name: "연습하기" }).tap();
     await p.locator(".sheet-svg g.note").first().waitFor({ timeout: 20000 });
   });
 

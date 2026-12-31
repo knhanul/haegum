@@ -176,6 +176,7 @@ type ScoreFacts struct {
 	Title      string          `json:"title"`
 	SrcFormat  string          `json:"src_format"`
 	Instrument string          `json:"instrument"`
+	Arranged   bool            `json:"arranged"` // 이 앱에서 편곡해 만든 악보
 	Analysis   json.RawMessage `json:"analysis"`
 	Unknown    int             `json:"unknown_lines"`
 	Marked     int             `json:"marked"`
@@ -184,14 +185,14 @@ type ScoreFacts struct {
 func (d *DB) Facts(ctx context.Context, userID string) ([]*ScoreFacts, error) {
 	return queryAll(ctx, d, func(r *sql.Rows) (*ScoreFacts, error) {
 		f, a := &ScoreFacts{}, ""
-		err := r.Scan(&f.PieceID, &f.ScoreID, &f.VersionID, &f.Title, &f.SrcFormat, &f.Instrument, &a, &f.Unknown, &f.Marked)
+		err := r.Scan(&f.PieceID, &f.ScoreID, &f.VersionID, &f.Title, &f.SrcFormat, &f.Instrument, &f.Arranged, &a, &f.Unknown, &f.Marked)
 		f.Analysis = json.RawMessage(a)
 		return f, err
 	}, `SELECT s.piece_id, s.id, v.id,
-		CASE WHEN s.instrument <> '' OR instr(s.title, p.title) > 0 THEN s.title
-			WHEN (SELECT count(*) FROM scores o JOIN score_versions w ON w.score_id = o.id AND w.is_current = 1 WHERE o.piece_id = s.piece_id AND o.instrument = '' AND o.trashed_at IS NULL) > 1 THEN p.title || ', ' || s.title
+		CASE WHEN (s.arranged_from IS NOT NULL OR s.arrange_json <> '{}') OR instr(s.title, p.title) > 0 THEN s.title
+			WHEN (SELECT count(*) FROM scores o JOIN score_versions w ON w.score_id = o.id AND w.is_current = 1 WHERE o.piece_id = s.piece_id AND NOT (o.arranged_from IS NOT NULL OR o.arrange_json <> '{}') AND o.trashed_at IS NULL) > 1 THEN p.title || ', ' || s.title
 			ELSE p.title END,
-		s.src_format, s.instrument, i.analysis_json,
+		s.src_format, coalesce(nullif(s.instrument, ''), 'haegum'), (s.arranged_from IS NOT NULL OR s.arrange_json <> '{}'), i.analysis_json,
 		(SELECT count(*) FROM symbol_lines l WHERE l.version_id = v.id AND l.confirmed_at IS NULL AND l.hint = 'symbol'),
 		(SELECT count(*) FROM fingerings f WHERE f.version_id = v.id AND f.user_id = ?1)
 		FROM score_versions v JOIN scores s ON s.id = v.score_id JOIN pieces p ON p.id = s.piece_id JOIN version_index i ON i.version_id = v.id

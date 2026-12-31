@@ -4,6 +4,7 @@ import { Bar, Check, Confirm, Desk, Failed, Icon, Loading, Modal, Page, useTitle
 import { useEngine } from "../components/shell";
 import { api, get, useGet } from "../lib/api";
 import { bytes, when } from "../lib/format";
+import { InstrumentSelect, useInstruments } from "../lib/instruments";
 import { usePhone } from "../lib/phone";
 import { send, stateName, verdictName, wakeJobs, type Batch, type Item } from "../lib/shop";
 
@@ -106,7 +107,7 @@ export default function ImportPage() {
 
 const filters: [string, string, (i: Item) => boolean][] = [["all", "모두", () => true], ["new", "신규", (i) => i.verdict === "new"], ["same", "같은 파일", (i) => i.verdict === "same"], ["edition", "판본 후보", (i) => i.verdict === "edition"], ["review", "확인 필요", (i) => i.state === "review"], ["ready", "사용 가능", (i) => i.state === "ready"], ["bad", "실패", (i) => i.verdict === "error" || i.state === "failed"]];
 function Items({ data: { batch: b, items }, reload, phone, onGone }: { data: { batch: Batch; items: Item[] }; reload: () => Promise<void>; phone?: boolean; onGone: () => void }) {
-  const [f, setF] = useState("all"), [open, setOpen] = useState<string | null>(null), [err, setErr] = useState(""), [ask, setAsk] = useState(false), eng = useEngine();
+  const [f, setF] = useState("all"), [open, setOpen] = useState<string | null>(null), [err, setErr] = useState(""), [ask, setAsk] = useState(false), eng = useEngine(), inst = useInstruments();
   const shown = useMemo(() => items.filter(filters.find((x) => x[0] === f)![2]), [items, f]), it = items.find((x) => x.id === open);
   const run = async (fn: () => Promise<unknown>) => { setErr(""); try { await fn(); await reload(); wakeJobs(); } catch (e) { setErr((e as Error).message); } };
   const patch = (ids: string[], v: object) => run(() => api("PATCH", `/imports/${b.id}/items`, { ids, ...v }));
@@ -117,6 +118,7 @@ function Items({ data: { batch: b, items }, reload, phone, onGone }: { data: { b
   const go = (i: Item) => i.score_id && <Link className="btn btn-small" to={i.state === "review" ? `/dictionary?tab=lines&v=${i.version_id ?? ""}` : i.version_id ? `/practice/${i.score_id}` : `/pieces/${i.piece_id}`}>{i.state === "review" && i.version_id ? "기호 확인" : "열기"}</Link>;
   const actions = (
     <>
+      {pre ? <label className="flex items-center gap-2 text-sm">악기<InstrumentSelect value={b.instrument} label="등록할 악보의 악기" onChange={(instrument) => void run(() => api("PATCH", `/imports/${b.id}`, { instrument }))} /></label> : <span className="badge">{inst.name(b.instrument)}</span>}
       {pre && <button className="btn btn-primary" disabled={!chosen} onClick={() => void run(() => api("POST", `/imports/${b.id}/start`))}>고른 {chosen}개 등록하기</button>}
       {b.state === "running" && <button className="btn" onClick={() => void run(() => api("POST", `/imports/${b.id}/pause`))}><Icon name="pause" size={16} />잠시 멈추기</button>}
       {b.state === "paused" && <button className="btn btn-primary" onClick={() => void run(() => api("POST", `/imports/${b.id}/resume`))}><Icon name="play" size={16} />이어서 등록</button>}

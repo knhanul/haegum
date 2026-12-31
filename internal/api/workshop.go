@@ -113,6 +113,15 @@ func (s *Server) workshopRoutes(on func(string, handler)) {
 	on("DELETE /imports/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		return done(w, s.db.DeleteBatch(r.Context(), uid, id(r)))
 	})
+	on("PATCH /imports/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		var in struct {
+			Instrument string `json:"instrument"`
+		}
+		if err := readJSON(w, r, &in); err != nil {
+			return err
+		}
+		return done(w, s.db.SetBatchInstrument(r.Context(), uid, id(r), in.Instrument))
+	})
 	on("POST /imports/{id}/files", s.importUpload)
 	on("PATCH /imports/{id}/items", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		var in store.ItemPatch
@@ -353,6 +362,20 @@ func (s *Server) workshopRoutes(on func(string, handler)) {
 			return err
 		}
 		return writeCSV(w, "내 기호표.csv", rows)
+	})
+	on("GET /fingering/systems/{id}/chart", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		v, err := s.db.Chart(r.Context(), uid, id(r))
+		return ok(w, v, err)
+	})
+	on("PUT /fingering/systems/{id}/chart", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		var in struct {
+			Rows []store.ChartRow `json:"rows"`
+		}
+		if err := readJSON(w, r, &in); err != nil {
+			return err
+		}
+		v, err := s.db.SaveChart(r.Context(), uid, id(r), in.Rows)
+		return ok(w, v, err)
 	})
 	on("GET /fingering/systems/{id}/cases", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		midi, _ := strconv.Atoi(q(r, "midi"))

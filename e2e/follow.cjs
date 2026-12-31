@@ -101,6 +101,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
   await step("강의, 곡, 동영상 관리에서 따라 하기로 이어지고 휴대전화에서 넘치지 않음", async () => {
     for (const url of ["/videos", `/pieces/${clip.piece_id}`, `/learn/${lesson.id}`]) {
       await p.goto(origin + url);
+      if (url.startsWith("/pieces")) await p.getByRole("button", { name: "곡 정보", exact: true }).click();
       await p.locator(`a[href^="/follow/${lesson.id}/${clip.id}"]`).first().waitFor();
     }
     // 강의를 보는 동안에도 연주 구간에서는 악보를 따라간다

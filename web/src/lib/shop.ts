@@ -1,7 +1,7 @@
 import { csrfToken, errorOf } from "./api";
 import { spell } from "../music/edit";
 
-export interface Batch { id: string; name: string; origin: "upload" | "nas"; folder: string; state: "preview" | "scanning" | "running" | "paused" | "done" | "failed"; message: string; created_at: number; total: number; counts: Record<string, number>; verdicts: Record<string, number> }
+export interface Batch { id: string; name: string; origin: "upload" | "nas"; folder: string; state: "preview" | "scanning" | "running" | "paused" | "done" | "failed"; message: string; instrument: string; created_at: number; total: number; counts: Record<string, number>; verdicts: Record<string, number> }
 export interface Item { id: string; path: string; format: string; size_bytes: number; file_id: string | null; title: string; composer: string; measures: number; verdict: "new" | "same" | "edition" | "error"; reason: string; match_piece_id: string | null; match_title: string | null; match_score_id: string | null; link: boolean; selected: boolean; state: "preview" | "waiting" | "converting" | "review" | "ready" | "failed" | "skipped"; error: string; attempt: number; piece_id: string | null; score_id: string | null; version_id: string | null }
 export const verdictName: Record<Item["verdict"], string> = { new: "신규", same: "같은 파일", edition: "판본 후보", error: "읽기 실패" };
 export const stateName: Record<Item["state"], string> = { preview: "고르는 중", waiting: "대기", converting: "변환 중", review: "확인 필요", ready: "사용 가능", failed: "실패", skipped: "건너뜀" };
@@ -17,12 +17,13 @@ export interface Case { version_id: string; score_id: string; piece_id: string; 
 export interface Finger { note_id: string; system_id: string; measure: number; midi: number; raw: string; source: "manual" | "apply" | "carry"; locked: boolean; learned: boolean; state: string; rev: number }
 export interface FBatch { id: string; kind: string; count: number; created_at: number; undone: boolean }
 export interface Layer { version_id: string; rev: number; part: number; fingers: Finger[]; original: { note_id: string; line: string; raw: string; role: Role; hint: string; confirmed: boolean }[]; batches: FBatch[] }
-export interface Candidate { raw: string; songs: number; out_of: number; count: number; level: "personal" | "same" | "similar" | "pitch"; reasons: string[]; sources: { piece_id: string; version_id: string; note_id: string; title: string; measure: number; user: boolean }[]; rejected: boolean }
+export interface Candidate { raw: string; songs: number; out_of: number; count: number; level: "personal" | "same" | "similar" | "pitch" | "chart" | "chart_alt"; reasons: string[]; sources: { piece_id: string; version_id: string; note_id: string; title: string; measure: number; user: boolean }[]; rejected: boolean }
 export interface PNote { note_id: string; measure: number; at: number; midi: number; name: string; state: "open" | "protected"; why: string; current: string; status: "sufficient" | "review" | "weak" | "held"; hold: string; candidates: Candidate[] }
-export interface Preview { id: string; version_id: string; system_id: string; base_rev: number; dict_rev: number; notes: PNote[]; changes: number; candidates: number; held: number; protected: number; unknown: string[] }
+export interface Preview { id: string; version_id: string; system_id: string; base_rev: number; dict_rev: number; notes: PNote[]; changes: number; drafts: number; candidates: number; held: number; protected: number; unknown: string[] }
+export interface ChartRow { midi: number; raw: string; alt: string }
 export const statusName: Record<PNote["status"], string> = { sufficient: "근거 충분", review: "확인 필요", weak: "근거 부족", held: "보류" };
 export interface Analysis { source: string; version: string; measures: number; seconds: number; meters: { measure: number; text: string }[]; keys: { measure: number; text: string }[]; tempos: { measure: number; text: string; value?: number }[]; tonic: { name: string; confidence: number } | null; chords: number; melody: number; accomp: number[]; repeats: boolean; parts: { name: string; instrument: string; program: number; clef: string; hidden: boolean; muted: boolean; notes: number; sung: number; low: number; high: number; leaps: number; leap_bars: number[]; accidentals: number; lyrics?: number; fastest?: number; duplicate?: number }[]; lines: SymbolLine["stats"][]; level?: { score: number; reasons: string[] } }
-export interface Facts { piece_id: string; score_id: string; version_id: string; title: string; src_format: string; instrument: string; analysis: Analysis; unknown_lines: number; marked: number }
+export interface Facts { piece_id: string; score_id: string; version_id: string; title: string; src_format: string; instrument: string; arranged: boolean; analysis: Analysis; unknown_lines: number; marked: number }
 export interface Setlist { id: string; name: string; held_on: string; items: { score_id: string; title: string; note?: string }[]; version: number; updated_at: number }
 
 /** 파일 본문을 그대로 보낸다. 진행률은 XHR 로만 알 수 있다 */

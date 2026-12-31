@@ -179,6 +179,7 @@ CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
 |---|---|---|
 | GET | `/score-folders?path` | NAS 악보 폴더 안의 폴더와 파일 수 |
 | POST, GET, DELETE | `/imports`, `/imports/{id}` | 등록 묶음. 파일별 판정(`new`, `same`, `edition`, `error`)과 상태 |
+| PATCH | `/imports/{id}` | 등록하기 전에 묶음의 악기 정하기 (`instrument`) |
 | POST | `/imports/{id}/files` | 파일이나 ZIP 올리기 |
 | PATCH | `/imports/{id}/items` | 고르기, 이름, 판으로 잇기 |
 | POST | `/imports/{id}/start`, `pause`, `resume`, `retry` | 시작, 멈춤, 이어서, 실패한 것만 다시 |
@@ -198,6 +199,7 @@ CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
 |---|---|---|
 | GET, POST, PUT | `/fingering/systems`, `/fingering/systems/{id}`, `/fingering/systems/{id}/symbols` | 표기 체계와 기호의 뜻(버전과 이력) |
 | GET, POST | `/fingering/groups`, `/fingering/assign` | 줄의 형식 묶음과 역할 정하기 |
+| GET, PUT | `/fingering/systems/{id}/chart` | 운지표. 음 높이마다 기본 운지와 다른 자리. PUT 은 표 전체를 바꿈 |
 | GET | `/fingering/systems/{id}/cases`, `/evaluation`, `/symbols.csv` | 사례, 곡을 빼고 맞혀 본 결과, 기호표 |
 | POST | `/fingering/preview` | 판, 체계, 구간, 보호 방법을 받아 `preview_id`, 기준 버전, 음별 후보와 근거, 보류 까닭, 바뀔 수를 돌려줍니다 |
 | POST | `/fingering/apply` | 미리보기 ID 와 고른 음, 중복 방지 키. 그 사이 바뀌었으면 409 |

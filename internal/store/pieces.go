@@ -38,6 +38,7 @@ type Piece struct {
 	Unreviewed  int    `json:"unreviewed"` // 검토하지 않은 자동 변환본 수
 	Converting  int    `json:"converting"`
 	JeongganN   int    `json:"jeonggan_count"`
+	Instruments string `json:"instruments"` // haegum,cello. 악기를 적지 않은 악보는 해금이다
 	Sort        int    `json:"-"`
 }
 
@@ -52,7 +53,8 @@ SELECT p.id, p.owner_id IS NULL, p.title, p.composer, p.form, p.genre, p.level, 
        (SELECT count(*) FROM score_versions v JOIN scores x ON x.id = v.score_id WHERE x.piece_id = p.id AND x.trashed_at IS NULL AND v.owner_id = ?1 AND v.is_current = 1 AND v.reviewed = 0),
        (SELECT count(*) FROM conversion_jobs j JOIN scores x ON x.id = j.score_id WHERE x.piece_id = p.id AND j.user_id = ?1 AND j.state IN ('queued', 'running'))
        + (SELECT count(*) FROM engine_jobs j JOIN scores x ON x.id = j.score_id WHERE x.piece_id = p.id AND j.user_id = ?1 AND j.kind = 'import' AND j.state IN ('queued', 'running')),
-       (SELECT count(*) FROM user_docs u JOIN scores x ON x.id = u.score_id WHERE x.piece_id = p.id AND u.user_id = ?1 AND u.kind = 'jeonggan' AND u.trashed_at IS NULL)
+       (SELECT count(*) FROM user_docs u JOIN scores x ON x.id = u.score_id WHERE x.piece_id = p.id AND u.user_id = ?1 AND u.kind = 'jeonggan' AND u.trashed_at IS NULL),
+       coalesce((SELECT group_concat(DISTINCT coalesce(nullif(x.instrument, ''), 'haegum')) FROM scores x WHERE x.piece_id = p.id AND x.trashed_at IS NULL AND (x.owner_id IS NULL OR x.owner_id = ?1)), '')
   FROM pieces p LEFT JOIN piece_states s ON s.piece_id = p.id AND s.user_id = ?1
  WHERE (p.owner_id IS NULL OR p.owner_id = ?1)`
 
@@ -60,7 +62,7 @@ func scanPiece(r *sql.Rows) (*Piece, error) {
 	p := &Piece{}
 	var tags, state string
 	err := r.Scan(&p.ID, &p.Shared, &p.Title, &p.Composer, &p.Form, &p.Genre, &p.Level, &p.Jangdan, &tags, &p.Trashed,
-		&p.Favorite, &p.Practicing, &p.Rating, &p.Goal, &state, &p.PracticedAt, &p.Notations, &p.SectionJang, &p.ScoreCount, &p.LessonCount, &p.Playable, &p.Unreviewed, &p.Converting, &p.JeongganN)
+		&p.Favorite, &p.Practicing, &p.Rating, &p.Goal, &state, &p.PracticedAt, &p.Notations, &p.SectionJang, &p.ScoreCount, &p.LessonCount, &p.Playable, &p.Unreviewed, &p.Converting, &p.JeongganN, &p.Instruments)
 	p.Tags, p.State = json.RawMessage(tags), json.RawMessage(state)
 	return p, err
 }
@@ -119,7 +121,7 @@ type Score struct {
 }
 
 const scoreSelect = `
-SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.edition, s.format, s.notation, s.document_id, m.page_count, s.start_page, s.end_page, v.id, v.no, v.reviewed, s.trashed_at, s.src_format, s.instrument, s.arranged_from, json_remove(s.arrange_json, '$.spec'), s.parts_json, v.origin
+SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.edition, s.format, s.notation, s.document_id, m.page_count, s.start_page, s.end_page, v.id, v.no, v.reviewed, s.trashed_at, s.src_format, coalesce(nullif(s.instrument, ''), 'haegum'), s.arranged_from, json_remove(s.arrange_json, '$.spec'), s.parts_json, v.origin
   FROM scores s JOIN pieces p ON p.id = s.piece_id
   LEFT JOIN media_files m ON m.id = s.document_id
   LEFT JOIN score_versions v ON v.score_id = s.id AND v.owner_id = ?1 AND v.is_current = 1
@@ -193,7 +195,9 @@ type Link struct {
 const linkSelect = `
 SELECT k.id, k.user_id IS NOT NULL, k.lesson_id, l.title, l.lesson_no, l.lesson_type, c.title, l.video_id, k.piece_id, p.title, k.section_id, k.score_id, k.start_ms, k.end_ms, k.anchor_json, k.label
   FROM lesson_score_links k JOIN lessons l ON l.id = k.lesson_id JOIN courses c ON c.id = l.course_id JOIN pieces p ON p.id = k.piece_id
- WHERE (k.user_id IS NULL OR k.user_id = ?1) AND (p.owner_id IS NULL OR p.owner_id = ?1) AND p.trashed_at IS NULL AND l.enabled = 1 AND c.enabled = 1`
+ WHERE (k.user_id IS NULL OR k.user_id = ?1) AND (p.owner_id IS NULL OR p.owner_id = ?1) AND p.trashed_at IS NULL AND l.enabled = 1 AND c.enabled = 1
+   -- 교재에서 온 연결과 악보를 가져오며 생긴 연결이 같은 강의를 가리키면 악보까지 이어진 쪽만 보인다
+   AND NOT (k.user_id IS NULL AND k.start_ms IS NULL AND EXISTS (SELECT 1 FROM lesson_score_links o WHERE o.user_id = ?1 AND o.lesson_id = k.lesson_id AND o.piece_id = k.piece_id AND o.section_id IS k.section_id AND o.start_ms IS NULL AND o.label = ''))`
 
 func scanLink(r *sql.Rows) (*Link, error) {
 	k, a := &Link{}, ""
@@ -392,13 +396,14 @@ func (d *DB) trash(ctx context.Context, table, owner, userID, id string, trash b
 }
 
 type ScoreInput struct {
-	PieceID   *string          `json:"piece_id"`
-	SectionID *string          `json:"section_id"`
-	Title     *string          `json:"title"`
-	Edition   *string          `json:"edition"`
-	Format    string           `json:"format"`
-	Notation  *string          `json:"notation"`
-	Files     []ScoreFileInput `json:"files"`
+	PieceID    *string          `json:"piece_id"`
+	SectionID  *string          `json:"section_id"`
+	Title      *string          `json:"title"`
+	Edition    *string          `json:"edition"`
+	Format     string           `json:"format"`
+	Notation   *string          `json:"notation"`
+	Instrument *string          `json:"instrument"`
+	Files      []ScoreFileInput `json:"files"`
 }
 
 type ScoreFileInput struct {
@@ -419,6 +424,9 @@ func (in *ScoreInput) check() error {
 	if in.Edition != nil && !editions[*in.Edition] || in.Notation != nil && !notations[*in.Notation] {
 		return badInput("판본이나 악보 종류가 올바르지 않습니다")
 	}
+	if in.Instrument != nil && !validInstrument(*in.Instrument) {
+		return badInput("악기를 확인해 주세요")
+	}
 	if len(in.Files) > 100 {
 		return badInput("한 악보의 파일은 100개까지입니다")
 	}
@@ -431,6 +439,19 @@ func (in *ScoreInput) check() error {
 		}
 	}
 	return nil
+}
+
+// validInstrument 는 화면이 정한 악기 이름표(haegum, cello, 직접 만든 악기의 own-…)만 받는다. 빈 값은 해금이다.
+func validInstrument(s string) bool {
+	if len(s) > 40 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 func sectionOf(ctx context.Context, tx *sql.Tx, piece string, section *string) error {
@@ -471,8 +492,8 @@ func (d *DB) CreateScore(ctx context.Context, userID string, in ScoreInput) (id 
 			return err
 		}
 		now := d.now()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO scores (id, piece_id, section_id, owner_id, title, edition, format, notation, edited, sort_order, created_at, updated_at) VALUES (?, ?, nullif(?, ''), ?, ?, coalesce(?, 'original'), ?, coalesce(?, 'staff'), 1, 500, ?, ?)`,
-			id, *in.PieceID, in.SectionID, userID, *in.Title, in.Edition, in.Format, in.Notation, now, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scores (id, piece_id, section_id, owner_id, title, edition, format, notation, instrument, edited, sort_order, created_at, updated_at) VALUES (?, ?, nullif(?, ''), ?, ?, coalesce(?, 'original'), ?, coalesce(?, 'staff'), coalesce(?, ''), 1, 500, ?, ?)`,
+			id, *in.PieceID, in.SectionID, userID, *in.Title, in.Edition, in.Format, in.Notation, in.Instrument, now, now); err != nil {
 			return err
 		}
 		return setScoreFiles(ctx, tx, userID, id, in.Files)
@@ -493,7 +514,7 @@ func (d *DB) UpdateScore(ctx context.Context, userID, id string, in ScoreInput) 
 		if err := tx.QueryRowContext(ctx, `SELECT piece_id, owner_id IS NULL FROM scores WHERE id = ?`, id).Scan(&piece, &shared); err != nil {
 			return err
 		}
-		if shared && (in.PieceID != nil || in.Files != nil) {
+		if shared && (in.PieceID != nil || in.Files != nil || in.Instrument != nil) {
 			return badInput("교재 악보는 이름과 판본만 고칠 수 있습니다")
 		}
 		if in.PieceID != nil {
@@ -505,9 +526,19 @@ func (d *DB) UpdateScore(ctx context.Context, userID, id string, in ScoreInput) 
 		if err := sectionOf(ctx, tx, piece, in.SectionID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE scores SET piece_id = ?1, section_id = CASE WHEN ?2 IS NULL THEN section_id ELSE nullif(?2, '') END, title = coalesce(?3, title), edition = coalesce(?4, edition), notation = coalesce(?5, notation), edited = 1, updated_at = ?6 WHERE id = ?7`,
-			piece, in.SectionID, in.Title, in.Edition, in.Notation, d.now(), id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE scores SET piece_id = ?1, section_id = CASE WHEN ?2 IS NULL THEN section_id ELSE nullif(?2, '') END, title = coalesce(?3, title), edition = coalesce(?4, edition), notation = coalesce(?5, notation), instrument = coalesce(?8, instrument), edited = 1, updated_at = ?6 WHERE id = ?7`,
+			piece, in.SectionID, in.Title, in.Edition, in.Notation, d.now(), id, in.Instrument); err != nil {
 			return err
+		}
+		if in.Instrument != nil { // 해금이 아니게 되면 운지 사전의 사례에서 빠지고, 다시 해금이 되면 돌아온다
+			var v string
+			if err := tx.QueryRowContext(ctx, `SELECT id FROM score_versions WHERE score_id = ? AND owner_id = ? AND is_current = 1`, id, userID).Scan(&v); err == nil {
+				if err := d.indexCases(ctx, tx, userID, v); err != nil {
+					return err
+				}
+			} else if err != sql.ErrNoRows {
+				return err
+			}
 		}
 		if in.Files != nil {
 			return setScoreFiles(ctx, tx, userID, id, in.Files)
@@ -534,7 +565,7 @@ func (d *DB) SplitScore(ctx context.Context, userID, id, title string, fileIDs [
 		if _, err := tx.ExecContext(ctx, `INSERT INTO pieces (id, owner_id, title, edited, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)`, piece, userID, title, now, now); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO scores (id, piece_id, owner_id, title, edition, format, notation, edited, sort_order, created_at, updated_at) VALUES (?, ?, ?, '원본', 'original', ?, ?, 1, 500, ?, ?)`, score, piece, userID, src.Format, src.Notation, now, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scores (id, piece_id, owner_id, title, edition, format, notation, instrument, edited, sort_order, created_at, updated_at) VALUES (?, ?, ?, '원본', 'original', ?, ?, ?, 1, 500, ?, ?)`, score, piece, userID, src.Format, src.Notation, src.Instrument, now, now); err != nil {
 			return err
 		}
 		for _, f := range fileIDs {

@@ -31,7 +31,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await btn("등록하기").click();
     await p.waitForURL(/\/pieces\//);
     piece = p.url().split("/").pop(); src = (await get(`/pieces/${piece}`)).scores[0];
-    await p.locator("#songs").getByRole("link", { name: "음원 넣기" }).click();
+    await btn("곡 정보").click(); await p.locator("#songs").getByRole("link", { name: "음원 넣기" }).click();
     await p.getByText("함께 켤 반주를 넣으세요").waitFor();
     await shot(p, "130-song-empty");
     // 연주 차례 하나하나에 다른 높이의 소리를 넣는다. 악보보다 느리게 연주한 음원이다

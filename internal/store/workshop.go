@@ -25,7 +25,7 @@ func (in *ArrangeInput) check() error {
 	if err := cleanText("편곡 이름", &in.Title, true, 200); err != nil {
 		return err
 	}
-	if in.Instrument == "" || len(in.Instrument) > 40 || in.Shift < -48 || in.Shift > 48 {
+	if in.Instrument == "" || !validInstrument(in.Instrument) || in.Shift < -48 || in.Shift > 48 {
 		return badInput("악기와 음높이를 확인해 주세요")
 	}
 	if len(in.Settings) == 0 {

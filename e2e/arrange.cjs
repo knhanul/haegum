@@ -26,7 +26,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     piece = p.url().split("/").pop(); src = (await get(`/pieces/${piece}`)).scores[0]; base = read(await xmlOf(src.version_id));
     await p.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "편곡" }).click();
     await p.getByRole("button", { name: /^비올라/ }).click();
-    await p.getByRole("row", { name: /편곡할 곡/ }).getByRole("link", { name: "편곡하기" }).click();
+    await p.getByRole("row", { name: /편곡할 곡/ }).getByRole("link", { name: "직접 편곡" }).click();
     await p.waitForURL(/\/arrange\/.*to=viola/);
     await notes();
     assert.equal(await p.getByRole("combobox", { name: "악기", exact: true }).inputValue(), "viola");
@@ -76,7 +76,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await go(`/arrange/${src.id}?to=cello`); await notes(); await tab("연주 후보");
     await p.getByTestId("hints").getByRole("button", { name: "넣기" }).first().click();
     await p.getByText(/넣은 것 1개/).waitFor();
-    await tab("악기와 높이"); await btn("조옮김 늘리기").click();
+    await tab("악기"); await btn("조옮김 늘리기").click();
     await p.getByText(/넣었던 운지 1개를 비웠습니다/).waitFor();
     await tab("연주 후보"); await p.getByText(/넣은 것 0개/).waitFor();
   });
@@ -156,7 +156,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     const { s, xml } = await save(), kept = await get(`/arrangements/${s.id}`);
     assert.equal(kept.settings.spec.key, 1);
     assert.ok(!JSON.stringify(kept.settings).includes("score-partwise"), "가져온 악보는 판 번호만 적는다");
-    await go(`/pieces/${piece}`);
+    await go(`/arrange?piece=${piece}`);
     await p.locator(`a[href="/arrange/${s.id}/again"]`).click();
     await notes();
     assert.equal(await p.getByRole("combobox", { name: "악기", exact: true }).inputValue(), "violin");
@@ -190,6 +190,67 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await notes();
     await p.getByText("설정을 모두 적어 두기 전에").waitFor();
     assert.equal(await p.getByRole("combobox", { name: "음자리표" }).inputValue(), "T");
+  });
+  await step("쉬운 편곡: 악기와 수준을 고르면 규칙대로 바꾸고, 하나만 되돌리고, 규칙을 고친다", async () => {
+    await go("/arrange?to=cello"); await btn("입문").click();
+    await p.getByRole("row", { name: /편곡할 곡/ }).first().getByRole("link", { name: "쉬운 편곡" }).click();
+    await p.waitForURL(/easy=first/); await notes();
+    const rows = p.getByTestId("easy-changes").locator("li"), n = await rows.count();
+    assert.ok(n > 1, "바꾼 것과 이유");
+    const key = p.locator('[data-change="key"]'); await key.waitFor();
+    assert.match(await key.textContent(), /사장조|라장조/); assert.match(await key.textContent(), /근거:/);
+    await key.getByRole("button").click(); await p.locator('[data-change="key"][data-state="off"]').waitFor();
+    await shot(p, "126-easy");
+    await key.getByRole("button").click(); await p.locator('[data-change="key"][data-state="on"]').waitFor();
+    await btn("첼로 입문 규칙 보기와 고치기").click();
+    const box = p.getByRole("dialog"); await box.getByRole("button", { name: "사장조", exact: true }).click(); await box.getByText("내가 정한 값").waitFor();
+    await shot(p, "127-easy-rules");
+    await btn("이 규칙으로 다시 만들기").click(); await key.waitFor(); assert.match(await key.textContent(), /라장조/);
+    await sleep(500);
+    const { s, xml } = await save(), x = read(xml), kept = await get(`/arrangements/${s.id}`);
+    assert.equal(kept.settings.easy.grade, "first"); assert.equal(xml.match(/<fifths>(-?\d+)/)[1], "2");
+    assert.ok(x[0].midis.every((m) => m >= 36 && m <= 62), "첼로 첫 포지션 음역"); assert.ok(!/<grace/.test(xml), "꾸밈음 없음");
+    assert.deepEqual(x[0].bars, base[0].bars, "마디 길이");
+    await go(`/arrange/${s.id}/again`); await notes();
+    await p.locator('[data-change="key"][data-state="on"]').waitFor();
+    // 높이를 손으로 고치면 목록을 멈추고 알린다
+    await tab("악기"); await btn("선율 옥타브 늘리기").click(); await tab("쉽게");
+    await p.getByText(/직접 고쳐서/).waitFor(); await btn("규칙대로 다시 만들기").click(); await key.waitFor();
+  });
+  await step("쉬운 편곡: 모든 악기와 수준에서 열리고, 규칙 음역을 지킨다", async () => {
+    for (const id of ["violin", "viola", "flute", "recorder", "altosax", "tenorsax", "piano", "guitar", "voice", "haegum"]) { await go(`/arrange/${src.id}?to=${id}&easy=first`); await notes(); await p.getByTestId("easy-count").waitFor(); assert.equal(await p.getByText("음역을 벗어난 음이 남아").count(), 0, id); }
+  });
+  await step("곡 화면: 악기마다 악보를 바꾸고, 운지는 해금에만 있다. 악보실은 악기로 거른다", async () => {
+    await go(`/pieces/${piece}`); await notes();
+    await p.getByRole("button", { name: "운지", exact: true }).click(); await p.getByRole("complementary", { name: "해금 운지" }).getByText("운지판").waitFor();
+    await shot(p, "128-piece");
+    const who = p.getByRole("combobox", { name: "악기" }); if (await who.count()) await who.selectOption("cello"); else await p.getByRole("group", { name: "악기" }).getByRole("button", { name: "첼로" }).click();
+    await notes(); assert.equal(await p.getByRole("button", { name: "운지", exact: true }).count(), 0);
+    await go("/scores?inst=cello"); await p.getByRole("row", { name: /편곡할 곡/ }).waitFor();
+    await p.getByRole("group", { name: "악기" }).getByRole("button", { name: /^첼로/ }).waitFor();
+    await go(`/scores/new?inst=cello`); await p.locator("input[type=file]").first().setInputFiles(path.join(root, "e2e/fixtures/single.musicxml")); await p.getByLabel("곡 이름").fill("첼로 곡"); assert.equal(await p.getByRole("combobox", { name: "악기" }).inputValue(), "cello");
+    await btn("등록하기").click(); await p.waitForURL(/\/pieces\//); const d = await get(`/pieces/${p.url().split("/").pop()}`);
+    assert.equal(d.instruments, "cello"); await notes(); assert.equal(await p.getByRole("button", { name: "운지", exact: true }).count(), 0);
+  });
+  await step("운지표: 한 번 적으면 빈 악보에 초안이 들어가고, 비운 음은 추측하지 않는다", async () => {
+    await go("/dictionary?tab=chart"); await p.getByTestId("chart").waitFor();
+    const xs = read(await xmlOf(src.version_id))[0].midis, used = [...new Set(xs)], names = await p.getByTestId("chart").locator("tbody tr").count(); assert.ok(names > 20);
+    const inputs = p.getByRole("textbox", { name: /기본 운지$/ }), low = 88 - names, miss = used[0];
+    for (const m of used.slice(1)) await inputs.nth(m - low).fill(String((m % 4) + 1));
+    await btn("운지표 저장").click(); await p.getByText(/^저장했습니다/).waitFor().catch(() => {});
+    const sys = await until(async () => (await get("/fingering/systems")).find((s) => s.name === "내 운지표"), "운지표 체계"), rows = await get(`/fingering/systems/${sys.id}/chart`);
+    assert.equal(rows.length, used.length - 1);
+    await go(`/practice/${src.id}?tab=finger`); await notes();
+    await btn("곡 전체 미리보기").click(); const counts = await p.getByTestId("preview-counts").textContent(); await p.getByRole("button", { name: /초안 넣기/ }).click();
+    await p.getByText(/운지 \d+개를 넣었습니다/).waitFor(); await shot(p, "129-draft");
+    const layer = await get(`/fingering/layers/${src.version_id}`), put = layer.fingers.filter((f) => f.raw);
+    assert.ok(put.length >= 10 && put.length <= xs.filter((m) => m !== miss).length, `초안 ${put.length}`); assert.match(counts, /보류[1-9]/, "비운 음은 보류"); assert.ok(put.every((f) => !f.learned), "초안은 스스로 근거가 되지 않는다");
+  });
+  await step("곡 화면: 교재만 있는 곡은 교재 쪽이 바로 보이고, 연습 화면에서도 열린다", async () => {
+    const l = await get("/pieces"), t = l.find((x) => x.shared && x.score_count > 0 && !x.playable); assert.ok(t, "교재 곡");
+    const d = await get(`/pieces/${t.id}`), s = d.scores.find((x) => x.format === "textbook"); assert.ok(s, "교재 악보");
+    for (const u of [`/pieces/${t.id}`, `/practice/${s.id}`]) { await go(u); await until(() => p.locator("canvas[data-page]").first().evaluate((c) => c.width > 200).catch(() => false), `교재 쪽 ${u}`); assert.equal(await p.getByText("열 수 있는 원본이 없습니다").count(), 0); }
+    await shot(p, "130-textbook");
   });
   await p.context().close();
 };

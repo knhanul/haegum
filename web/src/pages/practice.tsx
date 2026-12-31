@@ -39,6 +39,8 @@ const modeTips: Record<Mode, string> = {
   single: "한 음을 듣고 맞게 켜면 다음 음으로 갑니다.", alone: "피아노 없이 메트로놈에 맞춰 켭니다.", perform: "악보를 가리고 처음부터 끝까지 한 번에 켭니다.",
 };
 type Tab = "play" | "pitch" | "jangdan" | "finger" | "lesson" | "memo";
+/** 해금 악보에만 뜻이 있는 표시. 다른 악기 악보에서는 숨긴다 */
+const only: Show[] = ["finger", "string", "bow", "yul", "position", "ornament"];
 const tabs: [Tab, string][] = [["play", "연주"], ["pitch", "음정"], ["jangdan", "장단"], ["finger", "운지"], ["lesson", "강의"], ["memo", "메모"]];
 
 export default function PracticePage({ jeonggan }: { jeonggan?: boolean }) {
@@ -86,6 +88,7 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
   const [plan, setPlanState] = useState<Plan>(() => { const s = piece?.state.plan as Partial<Plan> | undefined; return { ...defaultPlan, ...s, parts: s?.parts && Object.keys(s.parts).length ? s.parts : Object.fromEntries(mute.map((i) => [i, 0])) }; });
   const setPlan = useCallback((p: Partial<Plan>) => setPlanState((v) => ({ ...v, ...p })), []);
   const base = Math.round(line?.baseBpm ?? 80), full = useMemo<Plan>(() => ({ ...plan, bpm: plan.bpm || last?.bpm || base, ramp: { ...plan.ramp, target: plan.ramp.target || base }, tones: score && (pf.tones || Object.keys(plan.voices ?? {}).length) ? Object.fromEntries(score.parts.map((p, i) => [i, plan.voices?.[i] ?? (pf.tones ? timbreOf(p.program) : "piano")])) : undefined }), [plan, base, last, pf.tones, score]);
+  const bowed = !row?.instrument || row.instrument === "haegum";
   const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "play");
   const [panel, setPanel] = useState(() => innerWidth >= 900);
   const [picking, setPicking] = useState<null | "from" | "to">(null);
@@ -143,7 +146,7 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
     if (p) b.jump(p.sec); else toMeasure(n.measure);
   };
   const enterFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void root.current?.requestFullscreen?.().catch(() => {}); };
-  const hold = (nid: string) => { const n = score?.notes.find((x) => x.id === nid); if (!n || n.midi === null) return; setSelected([nid]); setTab("finger"); setPanel(true); };
+  const hold = (nid: string) => { const n = score?.notes.find((x) => x.id === nid); if (!n || n.midi === null) return; setSelected([nid]); setTab(bowed ? "finger" : "memo"); setPanel(true); };
   const toggleRepeat = () => setPlan({ rounds: full.rounds === 0 ? 3 : 0 });
   const reveal = () => { const m = b.measure >= 0 ? b.measure : range.from; sheet.current?.reveal(m); };
   const bpmNow = active && b.shown ? b.shown : full.bpm;
@@ -195,7 +198,7 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
       <section className="bench-sheet" aria-label="악보">
         {phone && active && <p className="pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-solid/85 px-3 py-1 text-sm font-semibold text-white tabular-nums" role="status">{bpmNow}BPM{p?.round ? ` · ${p.round}${p.rounds ? `/${p.rounds}` : ""}회` : ""}{p?.label && ` · ${p.label}`}</p>}
         {doc ? <JeongganView ref={sheet} doc={doc.data} zoom={pf.zoom} hangul={hangul} range={whole ? null : range} hide={hideNow} follow={pf.follow} sol={pf.show.includes("solfege")} onCell={(c, k) => { if (pick(c)) return; const v = line.visits.find((x) => x.measure === c); if (v) b.jump(v.sec + line.toSec(k)); if (hideNow) sheet.current?.reveal(c); }} />
-          : seen && <Sheet ref={sheet} xml={seen.xml} score={seen.score} flow={wideLow} over={semis || !pf.show.includes("finger") ? undefined : fingers.over} onHold={hold} zoom={pf.zoom} show={pf.show} marks={marks.marks} hwang={pf.hwang} follow={pf.follow} range={whole ? null : range} hide={hideNow ? range : null} selected={selected} onNote={onNote}
+          : seen && <Sheet ref={sheet} xml={seen.xml} score={seen.score} flow={wideLow} over={semis || !bowed || !pf.show.includes("finger") ? undefined : fingers.over} onHold={hold} zoom={pf.zoom} show={bowed ? pf.show : pf.show.filter((x) => !only.includes(x))} marks={marks.marks} hwang={pf.hwang} follow={pf.follow} range={whole ? null : range} hide={hideNow ? range : null} selected={selected} onNote={onNote}
             onMeasure={(m) => { if (pick(m)) return; if (hideNow) sheet.current?.reveal(m); toMeasure(m); }} />}
         {hint && <p className="absolute inset-x-3 top-2 z-10 mx-auto w-fit max-w-[92%] rounded-xl bg-warn-soft px-4 py-2 text-sm font-semibold text-warn" role="status">{hint}{picking && <button className="ml-3 underline" onClick={() => setPicking(null)}>그만두기</button>}{!picking && !stage.notice && row?.reviewed === false && <Link className="ml-3 underline" to={`/edit/${row.id}`}>교정하기</Link>}</p>}
         {p && (p.kind === "count" || p.kind === "rest") && stage.state === "playing" && (
@@ -206,14 +209,14 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
 
       {panel && (
         <BenchPanel onClose={() => setPanel(false)}>
-          <div className="flex flex-none overflow-x-auto border-b border-line px-1" role="tablist">{tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{name}</button>)}</div>
+          <div className="flex flex-none overflow-x-auto border-b border-line px-1" role="tablist">{tabs.filter(([k]) => k !== "finger" || bowed).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{name}</button>)}</div>
           <div className="bench-panel-body" role="tabpanel">
             {tab === "play" && <PlayPanel song={row?.version_id && !doc ? <SongSection kit={songs} row={row} here={here} parts={score?.parts.length ?? 0} plan={full} setPlan={setPlan} onStop={() => { if (active) b.stop(); }} /> : undefined} part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
             {tab === "pitch" && live && <p className="mb-3 rounded-lg bg-tint px-3 py-2 text-sm" role="status">연결한 휴대폰이 듣고 있습니다. 음정만 보이고, 박자는 판단하지 않습니다.</p>}
             {tab === "pitch" && <PitchPanel b={heard} plan={full} score={score} onGo={toMeasure} />}
             {tab === "jangdan" && <JangdanPanel acc={acc} setAcc={(v) => { setAcc(v); if (active) b.stop(); }} line={line} meter={score ? `${score.measures[range.from].beats}/${score.measures[range.from].beatType}` : `${doc!.data.per}정간`} suggested={piece?.jangdan || piece?.section_jang || ""} />}
-            {tab === "finger" && score && row && <FingerDesk f={fingers} score={score} selected={selected} range={range} rangeLabel={rangeLabel} here={here} locked={!!semis} onGo={(m, i) => { setSelected([i]); sheet.current?.light([i], m); }} />}
-            {tab === "finger" && <FingerPanel score={score} selected={selected} marks={marks} current={b.live?.midi ?? null} fifths={score?.measures[range.from]?.fifths ?? -2} locked={!!semis} />}
+            {tab === "finger" && bowed && score && row && <FingerDesk f={fingers} score={score} selected={selected} range={range} rangeLabel={rangeLabel} here={here} locked={!!semis} onGo={(m, i) => { setSelected([i]); sheet.current?.light([i], m); }} />}
+            {tab === "finger" && bowed && <FingerPanel score={score} selected={selected} marks={marks} current={b.live?.midi ?? null} fifths={score?.measures[range.from]?.fifths ?? -2} locked={!!semis} />}
             {tab === "lesson" && <LessonPanel piece={piece} scoreId={row?.id ?? null} here={here} range={range} label={rangeLabel} />}
             {tab === "memo" && (score ? <MemoPanel score={score} marks={marks} selected={selected} setSelected={setSelected} multi={multi} setMulti={setMulti} range={range} rangeLabel={rangeLabel} go={toMeasure} setRange={setRange} /> : <p className="text-muted">정간보의 메모와 시김새는 <Link className="font-semibold text-blue-dark underline" to={`/jeonggan/${doc!.id}`}>정간보 편집</Link>에서 적습니다.</p>)}
           </div>

@@ -12,18 +12,17 @@ export const pdfUrl = (id: string) => (id.startsWith("file:") ? `/api/v1/files/$
 export const pdfOptions = { rangeChunkSize: 1 << 18, disableStream: true, disableAutoFetch: true, wasmUrl: "/pdfjs/wasm/", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", iccUrl: "/pdfjs/iccs/" }; // 보는 쪽만 받는다
 export { pdfjs };
 
-// 같은 교재를 쓰는 강의로 옮길 때 다시 받지 않도록 마지막 교재 하나만 열어 둔다
-let opened: { id: string; task: ReturnType<typeof pdfjs.getDocument> } | null = null;
+// 같은 교재를 쓰는 강의로 옮길 때 다시 받지 않도록 마지막 교재를 열어 둔다
+// 악보와 운지 설명을 나란히 볼 때는 둘까지 열어 둔다
+let opened: { id: string; task: ReturnType<typeof pdfjs.getDocument> }[] = [];
 function open(id: string) {
-  if (opened?.id !== id) {
-    closePdf();
-    opened = { id, task: pdfjs.getDocument({ url: pdfUrl(id), ...pdfOptions }) };
-  }
-  return opened.task.promise;
+  let o = opened.find((x) => x.id === id);
+  if (!o) { o = { id, task: pdfjs.getDocument({ url: pdfUrl(id), ...pdfOptions }) }; opened.push(o); while (opened.length > 2) void opened.shift()!.task.destroy(); }
+  return o.task.promise;
 }
 export function closePdf() {
-  void opened?.task.destroy();
-  opened = null;
+  for (const o of opened) void o.task.destroy();
+  opened = [];
 }
 
 /** 고해상도 화면에서도 휴대전화 브라우저의 캔버스 한도를 넘지 않게 한다 */
@@ -32,7 +31,7 @@ type Fit = "width" | "page" | number;
 
 interface Props {
   documentId: string; page: number; onPage: (n: number) => void; pageCount: number | null;
-  start?: number; score?: number | null; expanded: boolean; onExpand: () => void;
+  start?: number; score?: number | null; expanded?: boolean; onExpand?: () => void;
   overlay?: ReactNode; onPoint?: (x: number, y: number) => void; // 쪽 안의 자리는 0~1 로 준다
 }
 
@@ -168,11 +167,11 @@ export function PdfView({ documentId, page, onPage, pageCount, start, score, exp
             <button className={ib} aria-label="확대" onClick={() => zoom(1.2)}>＋</button>
           </span>
           <button className="btn btn-small @max-md:px-2" aria-label={fit === "width" ? "한 쪽 보기" : "너비 맞춤"} onClick={() => setFit(fit === "width" ? "page" : "width")}>{fit === "width" ? "한 쪽" : "너비"}</button>
-          <button className={`${ib} ml-1`} aria-label={expanded ? "전체화면 끝내기" : "악보 전체화면"} title={expanded ? "전체화면 끝내기" : "악보 전체화면"} onClick={onExpand}>
+          {onExpand && <button className={`${ib} ml-1`} aria-label={expanded ? "전체화면 끝내기" : "악보 전체화면"} title={expanded ? "전체화면 끝내기" : "악보 전체화면"} onClick={onExpand}>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d={expanded ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"} />
             </svg>
-          </button>
+          </button>}
         </span>
       </div></div>
       {error && <div className="p-3"><Failed message={error} retry={() => setAttempt((n) => n + 1)} /></div>}

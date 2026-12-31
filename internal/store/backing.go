@@ -168,7 +168,7 @@ func (d *DB) Rearrange(ctx context.Context, userID, scoreID string, in ArrangeIn
 		var cur *string
 		err := tx.QueryRowContext(ctx, `SELECT (SELECT id FROM score_versions m WHERE m.score_id = s.id AND m.owner_id = ?1 AND m.is_current = 1)
 			FROM scores s JOIN score_versions v ON v.id = ?3 AND v.owner_id = ?1 JOIN scores o ON o.id = v.score_id AND o.piece_id = s.piece_id
-			WHERE s.id = ?2 AND s.owner_id = ?1 AND s.trashed_at IS NULL AND s.instrument <> '' AND v.score_id <> s.id`, userID, scoreID, in.VersionID).Scan(&cur)
+			WHERE s.id = ?2 AND s.owner_id = ?1 AND s.trashed_at IS NULL AND (s.arranged_from IS NOT NULL OR s.arrange_json <> '{}') AND v.score_id <> s.id`, userID, scoreID, in.VersionID).Scan(&cur)
 		if err == sql.ErrNoRows {
 			return ErrNotFound
 		}

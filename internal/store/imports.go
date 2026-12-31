@@ -15,17 +15,18 @@ import (
 // 일괄 등록. 고르기 전에는 아무 곡도 만들지 않고, 시작한 뒤에는 파일마다 상태를 남겨 언제 멈춰도 이어서 한다.
 
 type Batch struct {
-	ID        string         `json:"id"`
-	Name      string         `json:"name"`
-	Origin    string         `json:"origin"`
-	Folder    string         `json:"folder"`
-	State     string         `json:"state"`
-	Message   string         `json:"message"`
-	CreatedAt int64          `json:"created_at"`
-	UpdatedAt int64          `json:"updated_at"`
-	Total     int            `json:"total"`
-	Counts    map[string]int `json:"counts"`   // 상태별. 모두 더하면 total 이다
-	Verdicts  map[string]int `json:"verdicts"` // 판정별. 모두 더하면 total 이다
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Origin     string         `json:"origin"`
+	Folder     string         `json:"folder"`
+	State      string         `json:"state"`
+	Message    string         `json:"message"`
+	Instrument string         `json:"instrument"` // 이 묶음의 악보를 어느 악기용으로 넣을지
+	CreatedAt  int64          `json:"created_at"`
+	UpdatedAt  int64          `json:"updated_at"`
+	Total      int            `json:"total"`
+	Counts     map[string]int `json:"counts"`   // 상태별. 모두 더하면 total 이다
+	Verdicts   map[string]int `json:"verdicts"` // 판정별. 모두 더하면 total 이다
 }
 
 type Item struct {
@@ -57,11 +58,11 @@ type Item struct {
 	origin     string
 }
 
-const batchSelect = `SELECT id, name, origin, folder, state, message, created_at, updated_at FROM import_batches`
+const batchSelect = `SELECT id, name, origin, folder, state, message, coalesce(nullif(instrument, ''), 'haegum'), created_at, updated_at FROM import_batches`
 
 func scanBatch(r *sql.Rows) (*Batch, error) {
 	b := &Batch{Counts: map[string]int{}, Verdicts: map[string]int{}}
-	return b, r.Scan(&b.ID, &b.Name, &b.Origin, &b.Folder, &b.State, &b.Message, &b.CreatedAt, &b.UpdatedAt)
+	return b, r.Scan(&b.ID, &b.Name, &b.Origin, &b.Folder, &b.State, &b.Message, &b.Instrument, &b.CreatedAt, &b.UpdatedAt)
 }
 
 const itemSelect = `SELECT i.id, i.batch_id, i.path, i.format, i.size_bytes, i.sha256, i.file_id, i.title, i.composer, i.measures, i.verdict, i.reason, i.match_piece, p.title, i.match_score, i.link, i.selected, i.state, i.error, i.attempt, i.piece_id, i.score_id,
@@ -126,6 +127,13 @@ func (d *DB) Items(ctx context.Context, userID, batchID string) ([]*Item, error)
 func (d *DB) SetBatch(ctx context.Context, id, state, message string) error {
 	_, err := d.ExecContext(ctx, `UPDATE import_batches SET state = ?, message = ?, updated_at = ? WHERE id = ?`, state, message, d.now(), id)
 	return err
+}
+
+func (d *DB) SetBatchInstrument(ctx context.Context, userID, id, instrument string) error {
+	if instrument == "" || !validInstrument(instrument) {
+		return badInput("악기를 확인해 주세요")
+	}
+	return mustChange(d.ExecContext(ctx, `UPDATE import_batches SET instrument = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state IN ('preview', 'scanning')`, instrument, d.now(), id, userID))
 }
 
 func (d *DB) DeleteBatch(ctx context.Context, userID, id string) error {
@@ -465,7 +473,7 @@ func (d *DB) Register(ctx context.Context, userID string, it *Item, body []byte)
 					src = it.Format
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO scores (id, piece_id, owner_id, title, edition, format, notation, edited, sort_order, src_format, created_at, updated_at) VALUES (?, ?, ?, ?, 'original', ?, 'staff', 1, 500, ?, ?, ?)`, score, piece, userID, title, format, src, now, now); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO scores (id, piece_id, owner_id, title, edition, format, notation, edited, sort_order, src_format, instrument, created_at, updated_at) VALUES (?, ?, ?, ?, 'original', ?, 'staff', 1, 500, ?, coalesce((SELECT instrument FROM import_batches WHERE id = ?), ''), ?, ?)`, score, piece, userID, title, format, src, it.BatchID, now, now); err != nil {
 				return err
 			}
 			if it.FileID == nil {

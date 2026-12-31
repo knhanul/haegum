@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ChartTab } from "../components/finger-chart";
 import { Excerpt } from "../components/excerpt";
 import { Check, Chips, Failed, Loading, Modal, Page, Stepper, useTitle } from "../components/ui";
 import { api, get, useGet } from "../lib/api";
@@ -8,8 +9,8 @@ import { usePhone } from "../lib/phone";
 import { usePrefs } from "../lib/prefs";
 import { kindName, midiText, roleName, saveBlob, type Case, type Group, type Meaning, type Role, type System } from "../lib/shop";
 
-type Tab = "symbols" | "cases" | "lines" | "log";
-const tabs: [Tab, string][] = [["symbols", "내 기호표"], ["cases", "사용 사례"], ["lines", "검토할 항목"], ["log", "추천 기록"]];
+type Tab = "chart" | "symbols" | "cases" | "lines" | "log";
+const tabs: [Tab, string][] = [["chart", "운지표"], ["symbols", "내 기호표"], ["cases", "사용 사례"], ["lines", "검토할 항목"], ["log", "추천 기록"]];
 const classes: Record<string, string> = { number: "숫자", arrow: "화살표", mixed: "섞인 표시", word: "글자", other: "그 밖" };
 
 export default function DictionaryPage() {
@@ -25,6 +26,7 @@ export default function DictionaryPage() {
   const more = <><button className="btn" onClick={() => setEdit("new")}>표기 체계 만들기</button>{sys && <button className="btn" onClick={() => setTools("eval")}>추천 정확도</button>}<button className="btn" onClick={() => setTools("backup")}>백업</button></>;
   const body = !systems.data || !groups.data ? <div className="p-4">{systems.error || groups.error ? <Failed message={systems.error || groups.error} retry={reload} /> : <Loading />}</div>
     : tab === "lines" ? <Lines groups={groups.data} reviews={reviews.data ?? []} systems={systems.data} only={params.get("v") ?? ""} clear={() => put({ v: "" })} reload={reload} onNew={() => setEdit("new")} phone={phone} />
+    : tab === "chart" ? <ChartTab key={sid} sys={sys ?? null} phone={phone} onMade={(id) => { reload(); put({ s: id }); }} />
     : !sys ? <Start waiting={waiting} onNew={() => setEdit("new")} />
     : tab === "log" ? <Log phone={phone} /> : <Symbols key={sys.id + tab} sys={sys} cases={tab === "cases"} raw={params.get("raw") ?? ""} setRaw={(raw) => put({ raw })} phone={phone} onEdit={() => setEdit(sys)} />;
   const modals = <>
@@ -39,7 +41,7 @@ export default function DictionaryPage() {
 function Start({ waiting, onNew }: { waiting: number; onNew: () => void }) {
   return (
     <div className="mx-auto max-w-xl p-6 phone:p-0">
-      <h2 className="text-xl">내 악보의 운지로 사전을 만듭니다</h2>
+      <h2 className="text-xl">내 악보의 운지로 사전을 만듭니다</h2><p className="mt-2 text-muted">운지가 적힌 악보가 아직 없다면 <Link className="text-blue-dark underline" to="/dictionary?tab=chart">운지표</Link>에 음마다 한 번만 적어도 추천을 받을 수 있습니다.</p>
       <ol className="mt-4 grid list-decimal gap-3 pl-5">
         <li>운지가 적힌 악보를 <Link className="text-blue-dark underline" to="/import">등록</Link>합니다.</li>
         <li>교재, 선생님, 개인 표기마다 표기 체계를 하나씩 만듭니다. 같은 숫자라도 체계가 다르면 섞지 않습니다.</li>
