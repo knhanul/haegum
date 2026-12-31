@@ -5,44 +5,60 @@ import { EditProfile, GivenPanel, HandsPanel, HintPanel, kindsOf, SaveAs, shown,
 import { Sheet, type Over, type SheetHandle } from "../components/sheet";
 import { StripMap } from "../components/strip-map";
 import { Check, Chips, Failed, Icon, Loading, Modal, Page, Stepper, useTitle } from "../components/ui";
-import { api, get, getText } from "../lib/api";
+import { api, ApiError, get, getText } from "../lib/api";
 import { usePhone } from "../lib/phone";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { midiText, type SymbolLine } from "../lib/shop";
-import type { Score as Row } from "../lib/types";
+import type { Arrangement, Score as Row } from "../lib/types";
 import { allProfiles, arrange, clefNames, easeNames, familyNames, harmonyNames, howNames, partOnly, profiles, specFor, without, type Arranged, type Clef, type Family, type Ease, type Harmony, type Profile, type Spec } from "../music/arrange";
 import { readScore, type Score } from "../music/model";
 import { buildTimeline } from "../music/timeline";
 import { defaultPlan, planPhases } from "../practice/phase";
 import { useTransport } from "../practice/use-transport";
+import { carryMarks } from "./piece";
 
-interface Loaded { row: Row; xml: string; score: Score; melody: number; lines: SymbolLine[]; accomp: number[]; hide: number[] }
+interface Loaded { row: Row; xml: string; score: Score; melody: number; lines: SymbolLine[]; accomp: number[]; hide: number[]; saved?: Saved }
+/** 다시 연 편곡. row 는 원본 악보이고, 여기에 저장한 편곡을 따로 둔다 */
+interface Saved { id: string; title: string; current: string | null; edited: boolean; newer: boolean; spec?: Spec; old: boolean; what: "score" | number; lost: string[]; settings: Kept }
+type Kept = Partial<Arrangement> & { spec?: Spec; what?: "score" | number; hands?: Spec["hands"]["from"] };
+interface Opened { score_id: string; title: string; version_id: string; source_score: string; source_current: string | null; current: string | null; edited: boolean; settings: Kept }
 /** 원본과 새 판을 나란히 놓고, 같은 마디에서 번갈아 들으며 정한다. 원본은 바꾸지 않는다 */
-export default function ArrangePage() {
-  const { id = "" } = useParams(), [query] = useSearchParams(), [data, setData] = useState<Loaded | null>(null), [err, setErr] = useState("");
+export default function ArrangePage({ again }: { again?: boolean }) {
+  const { id = "" } = useParams(), [query] = useSearchParams(), [fresh, setFresh] = useState<Spec | null>(null), [data, setData] = useState<Loaded | null>(null), [err, setErr] = useState("");
   useEffect(() => {
     let live = true; setData(null);
     (async () => {
-      const row = await get<Row>(`/scores/${id}`);
+      const was = again ? await get<Opened>(`/arrangements/${id}`).catch((e) => { throw e instanceof ApiError && e.status === 404 ? new Error("편곡할 때 쓴 원본 악보가 남아 있지 않아 설정을 다시 열 수 없습니다. 악보는 그대로 연습하고 교정할 수 있습니다.") : e; }) : null, lost: string[] = [];
+      const row = await get<Row>(`/scores/${was?.source_score ?? id}`);
+      if (was) {
+        if (!fresh) row.version_id = was.version_id; // 원본을 그사이 고쳤어도 편곡할 때의 판으로 연다
+        const s = was.settings.spec;
+        // 다른 악보에서 가져온 성부는 어느 판이었는지만 적어 두었다
+        if (s) s.given = (await Promise.all(s.given.map(async (g) => { if (!g.from) return g; const x = g.from.version ? await getText(`/versions/${g.from.version}/xml`).catch(() => "") : ""; if (!x) lost.push(g.name); return x ? { ...g, from: { ...g.from, xml: x } } : null; }))).filter((g) => g !== null);
+      }
       if (!row.version_id) throw new Error("음표로 바꾼 악보가 있어야 편곡할 수 있습니다.");
       const [xml, info] = await Promise.all([getText(`/versions/${row.version_id}/xml`), get<{ analysis: { melody: number; accomp: number[]; parts: { hidden: boolean; duplicate?: number }[] }; lines: SymbolLine[] }>(`/versions/${row.version_id}/info`)]);
-      if (live) setData({ row, xml, score: readScore(xml), melody: Math.max(0, info.analysis.melody ?? 0), lines: info.lines ?? [], accomp: info.analysis.accomp ?? [], hide: (info.analysis.parts ?? []).flatMap((p, i) => (i !== info.analysis.melody && (row.parts?.[i]?.hidden ?? (p.hidden || (p.duplicate ?? -1) >= 0)) ? [i] : [])) });
+      const saved: Saved | undefined = was ? { id, title: was.title, current: was.current, edited: was.edited, newer: !fresh && !!was.source_current && was.source_current !== was.version_id, spec: fresh ?? was.settings.spec, old: !was.settings.spec, what: was.settings.what ?? "score", lost, settings: was.settings } : undefined;
+      if (live) setData({ row, saved, xml, score: readScore(xml), melody: saved?.spec?.melody ?? Math.max(0, info.analysis.melody ?? 0), lines: info.lines ?? [], accomp: info.analysis.accomp ?? [], hide: (info.analysis.parts ?? []).flatMap((p, i) => (i !== info.analysis.melody && (row.parts?.[i]?.hidden ?? (p.hidden || (p.duplicate ?? -1) >= 0)) ? [i] : [])) });
     })().catch((e: Error) => { if (live) setErr(e.message); });
     return () => { live = false; };
-  }, [id]);
+  }, [id, again, fresh]);
   if (!data) return <Page title="편곡" back="/arrange">{err ? <Failed message={err} /> : <Loading />}</Page>;
-  return <Studio key={id} {...data} to={query.get("to") ?? ""} />;
+  return <Studio key={`${id}${fresh ? "+" : ""}`} {...data} to={query.get("to") ?? data.saved?.settings.profile ?? ""} onFresh={setFresh} />;
 }
+
+/** 설정 전체를 적기 전에 저장한 편곡에서 되살릴 수 있는 것 */
+const before = (k: Kept, s: Spec): Partial<Spec> => ({ sound: k.sound ?? s.sound, clef: k.clef && k.clef in clefNames ? (k.clef as Clef) : s.clef, write: k.write ?? s.write, program: k.timbre ?? s.program, key: k.key ?? 0, parts: k.parts ?? s.parts, moveAll: k.moveAll ?? s.moveAll, ease: k.level && k.level in easeNames ? (k.level as Ease) : s.ease, add: (k.harmony ? k.harmony.split(",").filter((x) => x in harmonyNames) : []) as Harmony[], breath: k.breath ?? s.breath, hands: { ...s.hands, from: k.hands ?? s.hands.from } });
 
 type View = "both" | "new" | "old";
 type Tab = "tone" | "parts" | "hints" | "check";
 const order: Family[] = ["haegum", "bowed", "wind", "keys", "fret", "voice"];
 const later = [["slur", "bow"], ["finger", "tab"]] as const;
-function Studio({ row, xml, score, melody, lines, accomp, hide, to }: Loaded & { to: string }) {
-  const phone = usePhone(), nav = useNavigate(), pf = usePrefs(), own = (pf.profiles ?? {}) as Record<string, Partial<Profile>>, list = useMemo(() => allProfiles(own), [own]);
+function Studio({ row, xml, score, melody, lines, accomp, hide, to, saved, onFresh }: Loaded & { to: string; onFresh: (s: Spec) => void }) {
+  const phone = usePhone(), nav = useNavigate(), pf = usePrefs(), own = (pf.profiles ?? {}) as Record<string, Partial<Profile>>, list = useMemo(() => { const l = allProfiles(own), p = saved?.spec?.profile; return p && !l.some((x) => x.id === p.id) ? [...l, p] : l; }, [own]);
   const parts = accomp.length ? accomp : score.parts.map((_, i) => i).filter((i) => i !== melody);
   const start = useCallback((p: Profile): Spec => ({ ...specFor(p, melody, parts, score), dropLines: p.id === "haegum" ? [] : lines.filter((l) => l.part === melody && l.role === "fingering").map((l) => l.line) }), [score, melody]);
-  const [spec, setSpec] = useState<Spec>(() => start(list.find((p) => p.id === to) ?? list.find((p) => p.id === "cello")!)), [view, setView] = useState<View>("both"), [side, setSide] = useState<"a" | "b">("b"), [bar, setBar] = useState(0), [zoom, setZoom] = useState(phone ? 0.75 : 0.8), [set2, setSet2] = useState(phone ? false : true), [profile, setProfile] = useState<Profile | null>(null), [saving, setSaving] = useState<null | "ask" | "busy">(null), [err, setErr] = useState(""), [level, setLevel] = useState({ me: 1, back: 0.6 });
+  const [spec, setSpec] = useState<Spec>(() => { const s = start(list.find((p) => p.id === to) ?? list.find((p) => p.id === "cello")!); return saved ? saved.spec ? { ...s, ...saved.spec } : { ...s, ...before(saved.settings, s) } : s; }), [first] = useState(spec), [view, setView] = useState<View>("both"), [side, setSide] = useState<"a" | "b">("b"), [bar, setBar] = useState(0), [zoom, setZoom] = useState(phone ? 0.75 : 0.8), [set2, setSet2] = useState(phone ? false : true), [profile, setProfile] = useState<Profile | null>(null), [saving, setSaving] = useState<null | "ask" | "busy">(null), [err, setErr] = useState(""), [level, setLevel] = useState({ me: 1, back: 0.6 });
   const [tab, setTab] = useState<Tab>("tone"), [sel, setSel] = useState<string | null>(null), [note, setNote] = useState(""), [hv, setHv] = useState<HintView>({ kinds: kindsOf(spec.profile), all: false });
   // 음높이가 바뀌면 짚는 자리가, 박이 바뀌면 활과 숨이 달라진다. 넣었던 후보를 비우고 다시 고르게 한다
   const put = (p: Partial<Spec>) => {
@@ -78,17 +94,19 @@ function Studio({ row, xml, score, melody, lines, accomp, hide, to }: Loaded & {
   useEffect(() => { if (stage.state !== "idle") stage.stop(); }, [spec]); // 설정을 바꾸면 소리와 악보가 어긋나지 않게 멈춘다
   const at = (m: number) => { setBar(m); light([], m); if (playing) go(side, m); };
 
-  const save = async (o: { title: string; what: "score" | number }) => {
+  const save = async (o: { title: string; what: "score" | number; over: boolean }) => {
     setSaving("busy"); setErr("");
     try {
       const x = o.what === "score" ? made.xml! : partOnly(made.xml!, o.what), semis = spec.key + spec.sound;
-      const s = await api<Row>("POST", "/arrangements", { version_id: row.version_id, title: o.title.trim(), instrument: spec.profile.id, shift: semis, xml: x, settings: { profile: spec.profile.id, sound: spec.sound, clef: spec.clef, write: spec.write, timbre: spec.program, key: spec.key, parts: spec.parts, moveAll: spec.moveAll, level: spec.ease, harmony: spec.add.join(","), hands: spec.hands.from, breath: spec.breath, taken: Object.values(spec.picks).filter(Boolean).length, made: made.made } });
+      const kept = { ...spec, given: spec.given.map((g) => (g.from ? { ...g, from: { version: g.from.version, part: g.from.part, title: g.from.title } } : g)) };
+      const s = await api<Row>(o.over ? "PUT" : "POST", o.over ? `/arrangements/${saved!.id}` : "/arrangements", { parent_id: o.over ? saved!.current : undefined, version_id: row.version_id, title: o.title.trim(), instrument: spec.profile.id, shift: semis, xml: x, settings: { profile: spec.profile.id, sound: spec.sound, clef: spec.clef, write: spec.write, timbre: spec.program, key: spec.key, parts: spec.parts, moveAll: spec.moveAll, level: spec.ease, harmony: spec.add.join(","), hands: spec.hands.from, breath: spec.breath, taken: Object.values(spec.picks).filter(Boolean).length, made: made.made, what: o.what, spec: kept } });
+      if (o.over && saved!.current && s.version_id) await carryMarks(s.id, saved!.current, s.version_id).catch(() => 0);
       const blank = o.what === "score" && spec.given.some((g) => !g.from);
       nav(blank ? `/edit/${s.id}` : `/practice/${s.id}`);
-    } catch (e) { setErr((e as Error).message); setSaving(null); }
+    } catch (e) { setErr(e instanceof ApiError && e.status === 409 ? "그사이 이 악보의 판이 바뀌어 덮어쓰지 않았습니다. 따로 새 악보로 저장하거나, 편곡을 다시 열어 주세요." : (e as Error).message); setSaving("ask"); }
   };
   const name = `${spec.profile.name}판${spec.key ? ` ${spec.key > 0 ? "+" : ""}${spec.key}` : ""}`, warns = made.warns ?? [], flagged = useMemo(() => [...new Set(warns.map((w) => w.measure))], [warns]);
-  const dirty = JSON.stringify({ ...spec, profile: 0 }) !== JSON.stringify({ ...start(spec.profile), profile: 0 });
+  const same = (a: Spec, b: Spec) => JSON.stringify({ ...a, profile: 0 }) === JSON.stringify({ ...b, profile: 0 }), dirty = !same(spec, start(spec.profile)), moved = !!saved && (spec.profile.id !== first.profile.id || !same(spec, first));
 
   const bars = (m: number) => score.measures[m]?.label ?? String(m + 1), hints = made.hints ?? [], taken = Object.values(spec.picks).filter(Boolean).length, open = hints.filter((h) => shown(h, hv) && spec.picks[h.id] === undefined);
   const over = useMemo(() => { const m = new Map<string, Over>(); for (const h of open) if (h.kind !== "slur" || !m.has(h.note)) m.set(h.note, { text: m.has(h.note) ? `${h.mark} ${m.get(h.note)!.text}` : h.mark, tone: "ask", note: h.name }); return m; }, [made, hv]);
@@ -131,9 +149,13 @@ function Studio({ row, xml, score, melody, lines, accomp, hide, to }: Loaded & {
   const settings = <div className="flex min-h-full flex-col">
     <div className="tabs sticky top-0 z-10" role="tablist" aria-label="편곡 설정">{([["tone", "악기와 높이"], ["parts", "성부"], ["hints", "연주 후보"], ["check", `확인 ${flagged.length}`]] as const).map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="!px-2" onClick={() => setTab(k)}>{n}</button>)}</div>
     {note && <p className="m-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn" role="status">{note}</p>}
+    {saved?.old && <p className="m-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn" role="status">설정을 모두 적어 두기 전에 저장한 편곡입니다. 악기, 높이, 성부만 되살렸고 {saved.settings.taken ? "골라 넣은 운지와 활, " : ""}가져온 성부는 다시 골라야 합니다.</p>}
+    {!!saved?.lost.length && <p className="m-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn" role="status">가져온 성부 {saved.lost.join(", ")}의 악보가 지워져 빼고 열었습니다.</p>}
+    {saved?.newer && <div className="m-3 rounded-lg bg-tint px-3 py-2 text-sm" role="status"><p>편곡한 뒤 원본 악보에 새 판이 생겼습니다. 지금은 편곡할 때의 원본입니다.</p><button className="mt-1 font-semibold text-blue-dark underline" onClick={() => onFresh({ ...spec, picks: {}, keepBars: [], hands: { ...spec.hands, move: {} } })}>새 원본에 이 설정 쓰기</button><span className="block text-muted">음마다 고른 운지, 활, 손 나누기는 다시 고릅니다.</span></div>}
     {tab === "tone" && instrument}{tab === "parts" && voices}
     {tab === "hints" && (made.hints ? <HintPanel made={made as Arranged} spec={spec} view={hv} onView={setHv} sel={sel} at={bar} bars={bars} onPut={put} onGo={(m) => at(m)} /> : <div className="p-4"><Failed message={made.error} /></div>)}
     {tab === "check" && <section className="pane-sec grid gap-1"><h2>확인할 마디 {flagged.length || "없음"}</h2><ul className="text-sm" data-testid="warns">{warns.slice(0, 120).map((w, i) => <li key={i}><button className="w-full rounded px-1 py-1 text-left hover:bg-tint" onClick={() => at(w.measure)}>{w.text}</button></li>)}</ul></section>}
+    {moved && <div className="px-4 pt-4"><button className="btn w-full" onClick={() => { setSpec(first); setHv((v) => ({ ...v, kinds: kindsOf(first.profile) })); setSel(null); setNote(""); }}><Icon name="undo" size={18} />저장했던 설정으로</button></div>}
     {dirty && <div className="p-4"><button className="btn w-full" onClick={() => choose(spec.profile, { given: [] })}><Icon name="undo" size={18} />이 악기의 처음 설정으로</button></div>}
   </div>;
   const sheet = (k: "a" | "b") => { const x = k === "a" ? plain.xml : made.xml, s = k === "a" ? plain.score : made.score; return <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={k === "a" ? "원본" : name}><h2 className="flex h-8 flex-none items-center justify-between gap-2 border-b border-line bg-side px-3 text-sm"><span>{k === "a" ? `원본: ${row.title}` : name}</span><button className={`rounded px-2 text-xs ${side === k ? "bg-blue text-white" : "text-muted"}`} aria-pressed={side === k} onClick={() => swap(k)}>{side === k ? "이 판 듣기" : "듣기로"}</button></h2><div className="min-h-0 flex-1">{x && s ? <Sheet ref={k === "a" ? old : fresh} xml={x} score={s} zoom={zoom} show={[]} marks={[]} hwang={pf.hwang} follow flagged={k === "b" ? flagged : undefined} over={k === "b" && tab === "hints" ? over : undefined} selected={k === "b" && sel ? [sel] : undefined} range={{ from: bar, to: bar }} onMeasure={at} onNote={(n) => { const m = s.notes.find((q) => q.id === n)?.measure; if (m !== undefined) at(m); if (k === "b") setSel(n); }} /> : <div className="p-4"><Failed message={made.error} /></div>}</div></section>; };
@@ -143,7 +165,7 @@ function Studio({ row, xml, score, melody, lines, accomp, hide, to }: Loaded & {
   </>;
   const modals = <>
     {profile && <EditProfile p={profile} fresh={!list.some((p) => p.id === profile.id)} onClose={() => setProfile(null)} onSave={(p) => { setPrefs({ profiles: { ...own, [p.id]: p } }); setProfile(null); choose(p, { key: spec.key }); }} onReset={() => { const { [profile.id]: _, ...rest } = own; setPrefs({ profiles: rest }); setProfile(null); choose(profiles.find((x) => x.id === profile.id) ?? profiles.find((x) => x.id === "cello")!); }} />}
-    {saving && made.score && <SaveAs busy={saving === "busy"} err={err} open={kindsOf(spec.profile).length && taken ? open.length : 0} blank={spec.given.some((g) => !g.from)} name={`${row.piece_title} ${name}`} parts={made.score.parts.map((p) => p.name)} onSave={(o) => void save(o)} onClose={() => setSaving(null)} />}
+    {saving && made.score && <SaveAs busy={saving === "busy"} err={err} open={kindsOf(spec.profile).length && taken ? open.length : 0} blank={spec.given.some((g) => !g.from)} was={saved && { title: saved.title, what: saved.what, edited: saved.edited }} name={`${row.piece_title} ${name}`} parts={made.score.parts.map((p) => p.name)} onSave={(o) => void save(o)} onClose={() => setSaving(null)} />}
   </>;
   if (phone) return (
     <div className="bench" data-panel="closed">
@@ -155,10 +177,10 @@ function Studio({ row, xml, score, melody, lines, accomp, hide, to }: Loaded & {
   );
   return (
     <main className="desk">
-      <header className="desk-bar"><Link className="iconbtn" aria-label="곡으로" to={`/pieces/${row.piece_id}`}><Icon name="back" size={20} /></Link><h1 className="song">{row.piece_title}</h1><span className="text-sm text-muted">{spec.profile.name} 편곡</span><span className="flex-1" />
+      <header className="desk-bar"><Link className="iconbtn" aria-label="곡으로" to={`/pieces/${row.piece_id}`}><Icon name="back" size={20} /></Link><h1 className="song">{row.piece_title}</h1><span className="truncate text-sm text-muted">{saved ? `${saved.title} 고치는 중` : `${spec.profile.name} 편곡`}</span><span className="flex-1" />
         <Chips label="보기" options={[["both", "나란히"], ["old", "원본만"], ["new", "새 판만"]]} value={view} onChange={setView} />
         <button className="iconbtn" aria-label="악보 작게" onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}>−</button><button className="iconbtn" aria-label="악보 크게" onClick={() => setZoom((z) => Math.min(2, z + 0.1))}>＋</button>
-        <button className="iconbtn" aria-label="편곡 설정 칸" title="편곡 설정 칸" aria-pressed={set2} onClick={() => setSet2(!set2)}><Icon name="tools" size={18} /></button><button className="btn btn-primary" disabled={!made.score} onClick={() => setSaving("ask")}>새 악보로 저장</button></header>
+        <button className="iconbtn" aria-label="편곡 설정 칸" title="편곡 설정 칸" aria-pressed={set2} onClick={() => setSet2(!set2)}><Icon name="tools" size={18} /></button><button className="btn btn-primary" disabled={!made.score} onClick={() => setSaving("ask")}>{saved ? "저장" : "새 악보로 저장"}</button></header>
       <div className="desk-panes" style={{ "--right": "312px" } as React.CSSProperties}>
         <div className="flex min-w-0 flex-1">{view !== "new" && sheet("a")}{view === "both" && <i className="w-px flex-none bg-edge" />}{view !== "old" && sheet("b")}</div>
         {set2 && <aside className="pane pane-right" aria-label="편곡 설정">{settings}</aside>}

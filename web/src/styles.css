@@ -518,3 +518,10 @@ body:has(.band) { --band: 44px; padding-top: 44px; }
 .sheet-svg svg { color: inherit; }
 .btn[aria-pressed="true"] { background: var(--c-blue-soft); border-color: var(--c-blue); color: var(--c-blue-dark); }
 @media (max-width: 1023px) { .library .rows :is(th, td):nth-child(3) { display: none; } }
+
+/* 반주 음원 맞추기 */
+.song-wave { flex: none; border-top: 1px solid var(--c-line); background: var(--c-side); }
+.song-wave canvas { display: block; width: 100%; touch-action: none; }
+.song-wave-big { height: 128px; cursor: pointer; }
+.song-wave-all { height: 30px; border-top: 1px solid var(--c-line); cursor: pointer; }
+@media (max-width: 639px), (max-height: 500px) { .song-wave-big { height: 88px; } .song-wave-all { height: 26px; } }

@@ -112,7 +112,7 @@ SELECT id FROM files f WHERE (state = 'pending' AND created_at < ?1)
     OR (kind = 'omr' AND created_at < ?2 AND NOT EXISTS (SELECT 1 FROM conversion_pages p JOIN conversion_jobs j ON j.id = p.job_id WHERE p.file_id = f.id AND j.state IN ('queued', 'running')))
     OR (kind = 'score' AND created_at < ?3 AND NOT EXISTS (SELECT 1 FROM score_files x WHERE x.file_id = f.id)
         AND NOT EXISTS (SELECT 1 FROM import_items i JOIN import_batches b ON b.id = i.batch_id WHERE i.file_id = f.id AND i.state IN ('preview', 'waiting', 'converting', 'failed') AND b.updated_at > ?2))
-    OR (kind = 'recording' AND created_at < ?3 AND NOT EXISTS (SELECT 1 FROM recordings x WHERE x.file_id = f.id))`,
+    OR (kind = 'recording' AND created_at < ?3 AND NOT EXISTS (SELECT 1 FROM recordings x WHERE x.file_id = f.id) AND NOT EXISTS (SELECT 1 FROM score_backings x WHERE x.file_id = f.id))`,
 		now-3600_000, now-7*24*3600_000, now-24*3600_000)
 }
 
@@ -139,6 +139,11 @@ func (d *DB) Purge(ctx context.Context, userID, kind, id string) (files []string
 			if err != nil {
 				return err
 			}
+			songs, err := queryAll(ctx, tx, str, `SELECT b.file_id FROM score_backings b JOIN scores s ON s.id = b.score_id WHERE s.`+col+` = ?`, id)
+			if err != nil {
+				return err
+			}
+			files = append(files, songs...)
 			_, err = tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = ?`, id)
 		default:
 			return ErrNotFound
@@ -866,7 +871,7 @@ func (d *DB) AddRecording(ctx context.Context, userID string, in RecordingInput)
 		in.CreatedAt = now
 	}
 	err := d.tx(ctx, func(tx *sql.Tx) error {
-		if err := exists(ctx, tx, "녹음 파일", `SELECT count(*) FROM files WHERE id = ? AND owner_id = ? AND kind = 'recording' AND state = 'ready'`, in.FileID, userID); err != nil {
+		if err := exists(ctx, tx, "녹음 파일", `SELECT count(*) FROM files WHERE id = ? AND owner_id = ? AND kind = 'recording' AND state = 'ready' AND NOT EXISTS (SELECT 1 FROM score_backings b WHERE b.file_id = files.id)`, in.FileID, userID); err != nil {
 			return err
 		}
 		// 응답을 받지 못해 다시 보낸 저장은 처음 것을 돌려준다

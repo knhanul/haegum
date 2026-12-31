@@ -10,6 +10,7 @@ import { sobak, type Jangdan } from "../music/jangdan";
 import type { Timeline } from "../music/timeline";
 import { analyzeTake, suspectLeak, type NoteResult, type Target } from "../pitch/analyze";
 import type { Frame } from "../pitch/yin";
+import { addSong, type SongMap } from "./backing";
 import { useLog, type LogInfo } from "./log";
 import { planPhases, type Phase, type Plan } from "./phase";
 import { useTransport } from "./use-transport";
@@ -17,6 +18,7 @@ import { useTransport } from "./use-transport";
 export interface Accompany { jangdan: Jangdan; on: boolean; pulses: number } // pulses: 큰박 하나를 악보의 몇 박에 맞출지
 export interface Summary { rounds: number; bpm: number; full: boolean; pitch: PitchData | null; why: string; recording: Recording | null; recError: string }
 interface Opts {
+  song?: { visits: number[]; map: SongMap } | null; // 마디에 맞춘 반주 음원
   line: Timeline | null; plan: Plan; setPlan: (p: Partial<Plan>) => void; view: React.RefObject<SheetHandle | null>; log: LogInfo; accompany: Accompany | null; analyze: boolean;
   title: string; rangeInfo: Record<string, unknown>; measureOf?: (id: string) => number | undefined; style: "basic" | "song" | "gugak"; backing?: (bpm: number) => Backing | undefined; // 반주를 따로 두어 나중에 크기를 바꾼다
 }
@@ -166,14 +168,14 @@ export function useBench(o: Opts) {
   const play = useCallback(async () => {
     if (stage.state === "playing") return stage.pause();
     if (stage.state === "paused") return void stage.resume();
-    const { line, plan, accompany, analyze } = ref.current;
+    const { line, plan, accompany, analyze, song } = ref.current;
     if (!line) return;
     if ((analyze || plan.record !== "none") && !micOn.current) { const ok = await mic.on(); micOn.current = ok; } // 허락하지 않아도 연습은 이어진다
     setSummary(null); setResult(null); setLeak(false);
     frames.current = []; taken.current = []; cur.current = null; counted.current = 0; done.current = { rounds: 0, bpm: 0, why: "" };
     const base = planPhases(line, plan, startAt);
     stage.t.setRate(1);
-    void stage.start((function* () { for (const p of base) yield accompany ? addJangdan(p, accompany) : p; })(), new Set(line.notes.map((n) => n.midi)));
+    void stage.start((function* () { for (const q of base) { const p = song ? addSong(q, song.visits, song.map) : q; yield accompany ? addJangdan(p, accompany) : p; } })(), new Set(line.notes.map((n) => n.midi)));
   }, [stage, startAt, mic]);
   const stop = useCallback(() => { if (stage.state === "idle") return; const at = stage.t.rate; stage.stop(); if (at !== 1 && !ref.current.plan.ramp.on) ref.current.setPlan({ bpm: Math.round(ref.current.plan.bpm * at) }); wrapUp(false); }, [stage, wrapUp]);
   /** 켠 채로 빠르기를 바꾼다. 화면의 숫자와 소리가 같이 바뀐다 */

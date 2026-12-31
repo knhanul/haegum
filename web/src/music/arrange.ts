@@ -51,7 +51,7 @@ export interface Spec {
 /** 피아노 양손. self 는 가락 파트 안에서 나누고, back 은 반주 파트를 왼손에 둔다 */
 export interface Hands { from: "none" | "self" | "back"; part: number; split: number; grand: boolean; move: Record<string, "L" | "R"> }
 /** 사용자가 가져오거나 직접 적을 성부. xml 이 없으면 빈 성부다 */
-export interface Given { id: string; name: string; from?: { xml: string; part: number; title: string }; program: number; clef: "G" | "F" }
+export interface Given { id: string; name: string; from?: { xml: string; part: number; title: string; version?: string }; program: number; clef: "G" | "F" }
 export interface Warn { measure: number; kind: "range" | "clash" | "below" | "hand" | "given"; text: string }
 /** 파트가 어디서 왔는지. 원본에 없던 것은 그렇다고 밝힌다 */
 export const howNames: Record<Made["how"], string> = { move: "원본 선율", extract: "원본에서 나눔", new: "새로 쓴 성부", given: "가져온 성부", blank: "직접 적을 성부" };

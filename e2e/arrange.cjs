@@ -69,7 +69,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     assert.equal((await get(`/scores/${src.id}`)).version_id, src.version_id);
     assert.deepEqual(read(await xmlOf(src.version_id)), base);
     await go("/arrange?to=cello");
-    await p.getByRole("row", { name: /편곡할 곡/ }).getByRole("link", { name: /첼로판/ }).waitFor();
+    await p.getByRole("row", { name: /편곡할 곡/ }).getByRole("link", { name: /첼로판$/ }).waitFor();
   });
 
   await step("편곡: 후보를 하나만 넣으면 하나만 적히고, 조를 옮기면 넣은 운지를 비운다", async () => {
@@ -140,5 +140,56 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     });
     try { process.kill(-w.pid, "SIGTERM"); } catch { /* 이미 끝남 */ }
   }
+  await step("편곡: 저장한 편곡을 그때 설정 그대로 다시 열고, 고쳐서 새 판으로 쌓는다", async () => {
+    await go(`/arrange/${src.id}?to=violin`);
+    await notes();
+    await btn("조옮김 늘리기").click();
+    await tab("성부");
+    await p.getByRole("checkbox", { name: /3도/ }).first().check();
+    await btn("다른 악보에서 가져오기").click();
+    await p.getByRole("dialog").getByRole("button", { name: "편곡할 곡" }).click();
+    await p.getByRole("dialog").locator("li button").first().click();
+    await p.getByRole("dialog").locator("li button").first().click();
+    await tab("연주 후보");
+    await btn("보이는 후보 모두 넣기").click();
+    await sleep(500);
+    const { s, xml } = await save(), kept = await get(`/arrangements/${s.id}`);
+    assert.equal(kept.settings.spec.key, 1);
+    assert.ok(!JSON.stringify(kept.settings).includes("score-partwise"), "가져온 악보는 판 번호만 적는다");
+    await go(`/pieces/${piece}`);
+    await p.locator(`a[href="/arrange/${s.id}/again"]`).click();
+    await notes();
+    assert.equal(await p.getByRole("combobox", { name: "악기", exact: true }).inputValue(), "violin");
+    await p.getByText(`${s.title} 고치는 중`).waitFor();
+    await shot(p, "125-again");
+    // 아무것도 바꾸지 않고 저장하면 음표 하나 다르지 않다
+    const over = async (name) => { await btn("저장").first().click(); const d = p.getByRole("dialog"); await d.getByText("새 판으로 쌓입니다").waitFor(); if (name) await d.getByLabel("이름").fill(name); await d.getByRole("button", { name: "저장", exact: true }).click(); await p.waitForURL(new RegExp(`/practice/${s.id}`)); return get(`/scores/${s.id}`); };
+    const two = await over();
+    assert.equal(two.version_no, 2);
+    assert.equal(await xmlOf(two.version_id), xml);
+    await go(`/arrange/${s.id}/again`);
+    await notes();
+    await btn("선율 옥타브 늘리기").click();
+    const three = await over("바이올린 높은 판"), high = read(await xmlOf(three.version_id));
+    assert.equal(three.version_no, 3); assert.equal(three.title, "바이올린 높은 판");
+    assert.deepEqual(high[0].midis, read(xml)[0].midis.map((m) => m + 12));
+    // 원본에 새 판이 생기면 알리고, 고르기 전에는 편곡할 때의 원본으로 연다
+    const raw = await xmlOf(src.version_id);
+    assert.equal((await send("POST", `/scores/${src.id}/versions`, { xml: raw, origin: "edit", parent_id: src.version_id, reviewed: true })).status, 201);
+    await go(`/arrange/${s.id}/again`);
+    await notes();
+    await btn("새 원본에 이 설정 쓰기").click();
+    await p.getByText("그사이 새 판이").waitFor({ state: "detached" }).catch(() => {});
+    await until(async () => !(await btn("새 원본에 이 설정 쓰기").count()), "새 원본");
+    await notes();
+    const four = await over();
+    assert.notEqual(four.arranged_from, src.version_id);
+    // 설정을 다 적지 않던 때의 편곡도 되살릴 수 있는 만큼 연다
+    const old = await send("POST", "/arrangements", { version_id: src.version_id, title: "옛 첼로판", instrument: "cello", shift: -12, xml: raw, settings: { profile: "cello", sound: -12, clef: "T", write: 0, timbre: 42, parts: [], moveAll: true, level: "same" } });
+    await go(`/arrange/${old.body.id}/again`);
+    await notes();
+    await p.getByText("설정을 모두 적어 두기 전에").waitFor();
+    assert.equal(await p.getByRole("combobox", { name: "음자리표" }).inputValue(), "T");
+  });
   await p.context().close();
 };

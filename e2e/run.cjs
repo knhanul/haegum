@@ -162,6 +162,7 @@ async function step(name, fn) {
   const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, spawnTool, get lessons() { return lessons; } };
   if (process.env.ONLY === "slow") { await require("./slow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "studio") { await require("./studio.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
+  if (process.env.ONLY === "song") { await require("./song.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "arrange") { await require("./arrange.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "scores") { await require("./scores.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "follow") { await require("./follow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
@@ -372,6 +373,7 @@ async function step(name, fn) {
   if (process.env.ONLY !== "core") await require("./phone.cjs")(kit);
   if (process.env.ONLY !== "core") await require("./studio.cjs")(kit);
   if (process.env.ONLY !== "core") await require("./arrange.cjs")(kit);
+  if (process.env.ONLY !== "core") await require("./song.cjs")(kit);
 
   await step("서버를 다시 시작해도 로그인과 기록이 남고, 누니 ID 가 멈춰도 계속 봄", async () => {
     id.kill();

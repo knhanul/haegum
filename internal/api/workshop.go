@@ -221,6 +221,59 @@ func (s *Server) workshopRoutes(on func(string, handler)) {
 		v, err := s.db.Score(r.Context(), uid, sid)
 		return made(w, v, err)
 	})
+	on("GET /arrangements/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		v, err := s.db.Arrangement(r.Context(), uid, id(r))
+		return ok(w, v, err)
+	})
+	on("PUT /arrangements/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		var in store.ArrangeInput
+		if err := readBig(w, r, &in, 3*musicxml.MaxXML/2); err != nil {
+			return err
+		}
+		xml, err := musicxml.Normalize([]byte(in.XML))
+		if err != nil {
+			return &store.InputError{Msg: err.Error()}
+		}
+		if err := s.db.Rearrange(r.Context(), uid, id(r), in, xml); err != nil {
+			return err
+		}
+		v, err := s.db.Score(r.Context(), uid, id(r))
+		return ok(w, v, err)
+	})
+	on("GET /backings", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		v, err := s.db.Backings(r.Context(), uid, q(r, "score_id"))
+		return ok(w, v, err)
+	})
+	on("GET /backings/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		v, err := s.db.Backing(r.Context(), uid, id(r))
+		return ok(w, v, err)
+	})
+	on("POST /backings", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		var in store.BackingInput
+		if err := readBig(w, r, &in, 1<<20); err != nil {
+			return err
+		}
+		v, err := s.db.AddBacking(r.Context(), uid, in)
+		return made(w, v, err)
+	})
+	on("PATCH /backings/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		var in store.BackingInput
+		if err := readBig(w, r, &in, 1<<20); err != nil {
+			return err
+		}
+		v, err := s.db.UpdateBacking(r.Context(), uid, id(r), in)
+		return ok(w, v, err)
+	})
+	on("DELETE /backings/{id}", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		f, err := s.db.DeleteBacking(r.Context(), uid, id(r))
+		if err != nil {
+			return err
+		}
+		if err := s.files.Remove(f); err != nil { // 기록은 이미 지웠다. 남은 파일은 files-check 가 찾는다
+			slog.Error("file remove failed", "error", err)
+		}
+		return done(w, nil)
+	})
 	on("GET /exports", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		v, err := s.db.Engines(r.Context(), uid, q(r, "score_id"))
 		return ok(w, v, err)

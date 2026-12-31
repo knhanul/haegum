@@ -1,8 +1,8 @@
 /** 앱 전체가 쓰는 오디오 문맥 하나. 소리 종류마다 음량을 따로 둔다 */
-export const buses = ["piano", "click", "janggu", "drone", "rec"] as const;
+export const buses = ["piano", "click", "janggu", "drone", "rec", "song"] as const;
 export type Bus = (typeof buses)[number];
-export const busNames: Record<Bus, string> = { piano: "피아노", click: "메트로놈", janggu: "장구", drone: "기준음", rec: "녹음 듣기" };
-export const defaultVolumes: Record<Bus, number> = { piano: 0.8, click: 0.6, janggu: 0.8, drone: 0.5, rec: 1 };
+export const busNames: Record<Bus, string> = { piano: "피아노", click: "메트로놈", janggu: "장구", drone: "기준음", rec: "녹음 듣기", song: "반주 음원" };
+export const defaultVolumes: Record<Bus, number> = { piano: 0.8, click: 0.6, janggu: 0.8, drone: 0.5, rec: 1, song: 0.8 };
 
 let ctx: AudioContext | null = null;
 const gains = {} as Record<Bus, GainNode>;

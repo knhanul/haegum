@@ -18,21 +18,29 @@ type ArrangeInput struct {
 	Settings   json.RawMessage `json:"settings"` // 음높이, 음자리표, 음색, 이조, 고른 파트. 새로 쓴 성부도 적는다
 	Shift      int             `json:"shift"`
 	XML        string          `json:"xml"`
+	ParentID   *string         `json:"parent_id"` // 고칠 때 보던 판. 그사이 바뀌었으면 거절한다
+}
+
+func (in *ArrangeInput) check() error {
+	if err := cleanText("편곡 이름", &in.Title, true, 200); err != nil {
+		return err
+	}
+	if in.Instrument == "" || len(in.Instrument) > 40 || in.Shift < -48 || in.Shift > 48 {
+		return badInput("악기와 음높이를 확인해 주세요")
+	}
+	if len(in.Settings) == 0 {
+		in.Settings = json.RawMessage("{}")
+	}
+	if err := checkJSON(in.Settings, 1<<20); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Arrange 는 원본을 그대로 두고 같은 곡에 새 악보를 만든다.
 // 해금판이면 개인 운지를 검토 상태로 옮기고, 다른 악기로 바꾼 판에는 해금 운지를 옮기지 않는다.
 func (d *DB) Arrange(ctx context.Context, userID string, in ArrangeInput, xml []byte) (scoreID string, err error) {
-	if err := cleanText("편곡 이름", &in.Title, true, 200); err != nil {
-		return "", err
-	}
-	if in.Instrument == "" || len(in.Instrument) > 40 || in.Shift < -48 || in.Shift > 48 {
-		return "", badInput("악기와 음높이를 확인해 주세요")
-	}
-	if len(in.Settings) == 0 {
-		in.Settings = json.RawMessage("{}")
-	}
-	if err := checkJSON(in.Settings, 32<<10); err != nil {
+	if err := in.check(); err != nil {
 		return "", err
 	}
 	doc, err := notation.ParseXML(xml)

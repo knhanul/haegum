@@ -3,7 +3,7 @@ import type { Pulse, Timeline } from "../music/timeline";
 
 /** 소리와 화면이 함께 따라가는 한 토막. 시각은 악보 빠르기의 초이고 rate 로 나눠 연주한다 */
 export type PhaseKind = "count" | "demo" | "play" | "answer" | "rest";
-export interface Ev { t: number; d?: number; k: "piano" | "click" | "janggu"; midi?: number; vol?: number; acc?: 0 | 1 | 2; hit?: string; part?: number; tone?: Timbre }
+export interface Ev { t: number; d?: number; k: "piano" | "click" | "janggu" | "song"; song?: [number, number]; midi?: number; vol?: number; acc?: 0 | 1 | 2; hit?: string; part?: number; tone?: Timbre }
 export interface Phase { kind: PhaseKind; label: string; round: number; rounds: number; rate: number; bpm: number; dur: number; evs: Ev[]; origin: number; cursor: boolean; piano: number; record: boolean; line?: Timeline; data?: unknown }
 
 export type Mode = "listen" | "together" | "answer" | "single" | "alone" | "perform";

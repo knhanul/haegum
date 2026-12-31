@@ -510,6 +510,53 @@ func TestWorkshopArrangeSetlistInk(t *testing.T) {
 	if p := an.Parts[0]; p.Low != 47 || p.High != 69 {
 		t.Fatal("첼로 음역", p.Low, p.High)
 	}
+	// 저장한 편곡을 다시 열어 고치면 같은 악보에 새 판이 쌓이고, 그사이 바뀐 판은 덮지 않는다
+	var arr store.Arrangement
+	var d2 store.Score
+	e.json("GET", "/arrangements/"+c.ID, nil, 200, &arr)
+	if arr.VersionID != vid || arr.SourceScore != sid || arr.Edited || arr.Current == nil || *arr.Current != c.VersionID {
+		t.Fatalf("%+v", arr)
+	}
+	again := map[string]any{"version_id": vid, "title": "첼로 고침", "instrument": "cello", "shift": -24, "settings": map[string]any{"clef": "T", "spec": map[string]any{"key": 1}}, "xml": string(low.XML()), "parent_id": c.VersionID}
+	e.json("PUT", "/arrangements/"+c.ID, again, 200, &d2)
+	e.json("PUT", "/arrangements/"+c.ID, again, 409, nil)
+	e.json("PUT", "/arrangements/"+sid, again, 404, nil)
+	if d2.ID != c.ID || d2.VersionID == nil || *d2.VersionID == c.VersionID || *d2.VersionNo != 2 || strings.Contains(string(d2.Arrange), "spec") {
+		t.Fatalf("%+v", d2)
+	}
+	e.json("GET", "/arrangements/"+c.ID, nil, 200, &arr)
+	if arr.Title != "첼로 고침" || !strings.Contains(string(arr.Settings), `"spec"`) {
+		t.Fatalf("%+v", arr)
+	}
+	// 반주 음원. 같은 곡의 첼로판에서도 보이고, 지우면 파일도 사라진다
+	song := e.uploadFile("recording", "반주.wav", append([]byte("RIFF\x00\x00\x00\x00WAVEfmt "), make([]byte, 600)...))
+	var bk store.Backing
+	in := map[string]any{"score_id": sid, "file_id": song, "name": "반주", "visits": 4, "duration_ms": 9000, "sync": []any{[]int{0, 500}, []int{2, 4500}}}
+	e.json("POST", "/backings", in, 201, &bk)
+	e.json("POST", "/recordings", map[string]any{"file_id": song, "title": "겹침", "duration_ms": 9000}, 400, nil)
+	var list []store.Backing
+	e.json("GET", "/backings?score_id="+c.ID, nil, 200, &list)
+	if len(list) != 1 || list[0].ID != bk.ID || string(list[0].Sync) != "[[0,500],[2,4500]]" {
+		t.Fatalf("%+v", list)
+	}
+	e.json("PATCH", "/backings/"+bk.ID, map[string]any{"sync": []any{[]int{2, 500}, []int{1, 4500}}}, 400, nil)
+	e.json("PATCH", "/backings/"+bk.ID, map[string]any{"sync": []any{[]int{0, 700}}, "name": "새 이름"}, 200, &bk)
+	if bk.Name != "새 이름" || string(bk.Sync) != "[[0,700]]" {
+		t.Fatalf("%+v", bk)
+	}
+	e.json("DELETE", "/backings/"+bk.ID, nil, 204, nil)
+	e.json("GET", "/files/"+song+"/content", nil, 404, nil)
+	// 악보를 완전히 지우면 거기에 넣은 음원 파일도 함께 지운다
+	song = e.uploadFile("recording", "둘째.wav", append([]byte("RIFF\x00\x00\x00\x00WAVEfmt "), make([]byte, 700)...))
+	in["file_id"], in["score_id"] = song, c.ID
+	e.json("POST", "/backings", in, 201, &bk)
+	e.json("DELETE", "/scores/"+c.ID, nil, 204, nil)
+	e.json("GET", "/backings?score_id="+sid, nil, 200, &list)
+	if len(list) != 0 {
+		t.Fatal("휴지통에 있는 악보의 음원이 보인다")
+	}
+	e.json("DELETE", "/trash/score/"+c.ID, nil, 204, nil)
+	e.json("GET", "/files/"+song+"/content", nil, 404, nil)
 	var set store.Setlist
 	e.json("POST", "/setlists", map[string]any{"name": "봄 공연", "items": []any{map[string]any{"score_id": sid, "title": "곡"}}}, 200, &set)
 	e.json("PUT", "/setlists/"+set.ID, map[string]any{"name": "봄", "items": []any{}, "version": set.Version}, 200, nil)

@@ -19,6 +19,7 @@ CADDY=/경로/caddy SHOTS=/tmp/shots node e2e/run.cjs   # Caddy 비교와 화면
 OMR_BIN=/opt/audiveris/bin/Audiveris node e2e/run.cjs  # 자동 악보 인식까지
 MSCORE_BIN=/opt/musescore/bin/mscore-portable MSCORE_LIB=/opt/musescore/lib ONLY=studio node e2e/run.cjs  # MuseScore 변환과 3.0 화면
 MSCORE_BIN=/opt/musescore/bin/mscore-portable MSCORE_LIB=/opt/musescore/lib ONLY=arrange node e2e/run.cjs  # 모든 악기로 편곡해 저장
+ONLY=song node e2e/run.cjs  # 반주 음원을 넣고 맞춰 실제로 울린 소리를 잼
 ```
 
 `ONLY=core|practice|scores|follow|phone|studio` 로 나눠 돌릴 수 있고, `E2E_PORT` 를 다르게 주면 함께 돌아갑니다.

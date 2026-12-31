@@ -4,6 +4,8 @@ import { StripMap } from "../components/strip-map";
 import { useRemote, useStand, type Stand } from "../lib/link";
 import type { Analysis, SymbolLine } from "../lib/shop";
 import { melodyFirst, partOnly, without, wordless, transposeAll as transpose } from "../music/arrange";
+import { SongSection } from "../components/song-row";
+import { useSongs } from "../lib/use-songs";
 import { useFingers } from "../practice/use-fingers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -102,9 +104,10 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
   // 근거에서 넘어왔으면 그 음이 있는 마디를 펼쳐 보인다
   useEffect(() => { const m = score?.notes.find((n) => n.id === noteId)?.measure; if (m === undefined) return; const t = setTimeout(() => sheet.current?.light([noteId], m), 900); return () => clearTimeout(t); }, [noteId, !!score]);
 
+  const songs = useSongs(row, score, line, semis);
   const style = doc ? "gugak" : piece?.genre.includes("산조") || piece?.form.includes("산조") ? "gugak" : piece ? "song" : "basic";
   const b = useBench({
-    line, plan: full, setPlan, view: sheet, accompany: acc, analyze: tab === "pitch" || full.record !== "none", title: `${title} ${rangeLabel}`, style,
+    song: songs.play, line, plan: full, setPlan, view: sheet, accompany: acc, analyze: tab === "pitch" || full.record !== "none", title: `${title} ${rangeLabel}`, style,
     log: { activity: doc ? "jeonggan" : "score", piece_id: piece?.id ?? null, score_id: row?.id ?? null, mode: full.mode, range: { from: range.from, to: range.to, label: rangeLabel } },
     backing: (bpm) => (row?.version_id && score && score.parts.length > 1 ? { version_id: row.version_id, bpm, from: range.from, to: range.to, parts: score.parts.map((_, i) => i).filter((i) => i > 0 && (full.parts[i] ?? 1) > 0) } : undefined),
     rangeInfo: { from: range.from, to: range.to, label: rangeLabel }, measureOf: (nid) => score?.notes.find((n) => n.id === nid)?.measure,
@@ -152,11 +155,11 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
   // 연결한 휴대폰에 지금 상태를 알리고, 휴대폰의 단추를 그대로 받는다
   const far = useRemote(), pos = stage.state === "playing" ? stage.t.position() : null;
   const backs = score ? score.parts.map((_, i) => i).filter((i) => i > 0 && !mute.includes(i)) : []; // 휴대폰의 반주 크기는 끈 파트를 되살리지 않는다
-  const stand: Stand | null = far.room?.host ? { page: "practice", title, piece_id: piece?.id ?? null, score_id: row?.id ?? null, version_id: row?.version_id ?? null, label: rangeLabel, from: range.from, to: range.to, bpm: bpmNow, base, playing: stage.state, mode: modeNames[full.mode], rounds: roundsOf(full), round: stage.phase?.round ?? 0, measure: stage.state === "playing" ? -1 : b.measure, click: full.click, recording: b.recording, last: (score?.measures.length ?? 1) - 1, accomp: backs.length ? Math.max(...backs.map((i) => plan.parts[i] ?? 1)) : null, melody: (plan.parts[0] ?? 1) > 0, sec: pos?.phase.cursor ? pos.phase.origin + pos.t : 0, rate: pos?.phase.cursor ? pos.phase.rate * stage.t.rate : 0 } : null;
+  const stand: Stand | null = far.room?.host ? { page: "practice", title, piece_id: piece?.id ?? null, score_id: row?.id ?? null, version_id: row?.version_id ?? null, label: rangeLabel, from: range.from, to: range.to, bpm: bpmNow, base, playing: stage.state, mode: modeNames[full.mode], rounds: roundsOf(full), round: stage.phase?.round ?? 0, measure: stage.state === "playing" ? -1 : b.measure, click: full.click, recording: b.recording, last: (score?.measures.length ?? 1) - 1, accomp: backs.length ? Math.max(...backs.map((i) => plan.parts[i] ?? 1)) : songs.on ? pf.volumes.song : null, melody: (plan.parts[0] ?? 1) > 0, sec: pos?.phase.cursor ? pos.phase.origin + pos.t : 0, rate: pos?.phase.cursor ? pos.phase.rate * stage.t.rate : 0 } : null;
   useStand(stand, stage.phase?.round ?? 0, (c) => { switch (c.do) {
     case "play": if (stage.state !== "playing") void b.play(); break; case "pause": if (stage.state === "playing") void b.play(); break; case "stop": b.stop(); break; case "prev": b.move(-1); break; case "next": b.move(1); break;
     case "bpm": b.setBpm(Number(c.v)); break; case "repeat": toggleRepeat(); break; case "click": setPlan({ click: !full.click }); break; case "record": void b.toggleRec(); break;
-    case "volume": setPlan({ parts: { ...plan.parts, ...Object.fromEntries(backs.map((i) => [i, Math.min(1, Math.max(0, Number(c.v) || 0))])) } }); break;
+    case "volume": if (songs.on) setPrefs({ volumes: { ...pf.volumes, song: Math.min(1, Math.max(0, Number(c.v) || 0)) } }); setPlan({ parts: { ...plan.parts, ...Object.fromEntries(backs.map((i) => [i, Math.min(1, Math.max(0, Number(c.v) || 0))])) } }); break;
     case "melody": setPlan({ parts: { ...plan.parts, 0: (plan.parts[0] ?? 1) > 0 ? 0 : 1 } }); break;
     case "page": sheet.current?.turn?.(Number(c.v) < 0 ? -1 : 1); break;
     case "range": if (Array.isArray(c.v) && score) { const top = score.measures.length - 1, [x, y] = c.v.map((n) => Math.min(top, Math.max(0, Math.round(Number(n) || 0)))); setRange(x, y); } break;
@@ -205,7 +208,7 @@ function BenchPage({ piece, row, doc, xml, mute, hide, words, params }: Data & {
         <BenchPanel onClose={() => setPanel(false)}>
           <div className="flex flex-none overflow-x-auto border-b border-line px-1" role="tablist">{tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className="tab flex-1 px-1.5 text-sm" onClick={() => setTab(k)}>{name}</button>)}</div>
           <div className="bench-panel-body" role="tabpanel">
-            {tab === "play" && <PlayPanel part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
+            {tab === "play" && <PlayPanel song={row?.version_id && !doc ? <SongSection kit={songs} row={row} here={here} parts={score?.parts.length ?? 0} plan={full} setPlan={setPlan} onStop={() => { if (active) b.stop(); }} /> : undefined} part={phone ? "rest" : undefined} plan={full} setPlan={setPlan} base={base} parts={score?.parts ?? []} active={active} semis={semis} setSemis={score ? (v) => { b.stop(); setSemis(v); } : undefined} micState={b.mic.state} />}
             {tab === "pitch" && live && <p className="mb-3 rounded-lg bg-tint px-3 py-2 text-sm" role="status">연결한 휴대폰이 듣고 있습니다. 음정만 보이고, 박자는 판단하지 않습니다.</p>}
             {tab === "pitch" && <PitchPanel b={heard} plan={full} score={score} onGo={toMeasure} />}
             {tab === "jangdan" && <JangdanPanel acc={acc} setAcc={(v) => { setAcc(v); if (active) b.stop(); }} line={line} meter={score ? `${score.measures[range.from].beats}/${score.measures[range.from].beatType}` : `${doc!.data.per}정간`} suggested={piece?.jangdan || piece?.section_jang || ""} />}
@@ -289,7 +292,7 @@ function Tempo({ bpm, base, set }: { bpm: number; base: number; set: (v: number)
 
 type PlayPart = "mode" | "repeat" | "tempo" | "rest";
 /** part 를 주면 그 부분만 보인다. 휴대전화는 자주 바꾸는 것을 따로 띄운다 */
-function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, micState }: { part?: PlayPart; plan: Plan; setPlan: (p: Partial<Plan>) => void; base: number; parts: { id: string; name: string }[]; active: boolean; semis: number; setSemis?: (n: number) => void; micState: keyof typeof micText }) {
+function PlayPanel({ song, part, plan, setPlan, base, parts, active, semis, setSemis, micState }: { song?: React.ReactNode; part?: PlayPart; plan: Plan; setPlan: (p: Partial<Plan>) => void; base: number; parts: { id: string; name: string }[]; active: boolean; semis: number; setSemis?: (n: number) => void; micState: keyof typeof micText }) {
   const pf = usePrefs(), saved = useGet<Doc<Plan>[]>("/docs?kind=preset");
   const [name, setName] = useState<string | null>(null), [err, setErr] = useState("");
   const save = async () => {
@@ -325,6 +328,7 @@ function PlayPanel({ part, plan, setPlan, base, parts, active, semis, setSemis, 
       {see("rest") && parts.length > 1 && (
         <PartMixer parts={parts} plan={plan} setPlan={setPlan} />
       )}
+      {see("rest") && song}
       {see("rest") && <section>
         <h2 className="mb-2 text-base">자동 녹음</h2>
         <Chips label="자동 녹음" options={[["none", "안 함"], ["last", "마지막 회"], ["all", "모든 회"]]} value={plan.record} onChange={(record) => setPlan({ record })} />

@@ -187,6 +187,8 @@ CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
 | GET | `/facts`, `/versions/{id}/info`, `/sources` | 분석값, 변환 차이, 가져온 자리 |
 | PUT | `/scores/{id}/parts` | 성부의 이름, 숨김, 소리 |
 | POST | `/arrangements` | 편곡을 새 악보로 저장. 바탕 판과 설정을 함께 남깁니다 |
+| GET, PUT | `/arrangements/{id}` | 저장한 편곡의 설정과 바탕 판. PUT 은 `parent_id` 가 지금 판일 때만 새 판으로 쌓고, 아니면 409 |
+| GET, POST, PATCH, DELETE | `/backings?score_id=`, `/backings`, `/backings/{id}` | 반주 음원. 목록은 같은 곡의 것을 모두 줍니다. `sync` 는 `[[연주 차례의 마디, 음원 ms], ...]`. 파일은 `/files?kind=recording` 으로 먼저 올립니다 |
 | GET, POST, DELETE | `/exports`, `/songbooks` | `mscz`, `mxl`, `pdf`, `mid`, `mp3`, `png`, `svg`. 같은 판과 설정은 다시 만들지 않습니다 |
 | GET | `/engine` | 변환기 상태와 남은 일 |
 

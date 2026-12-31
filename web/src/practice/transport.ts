@@ -1,6 +1,6 @@
 import type { Ev, Phase } from "./phase";
 
-export interface Voice { when: number; stop: (at: number) => void }
+export interface Voice { when: number; stop: (at: number) => void; long?: boolean } // long: 속도를 바꾸면 끊고 다시 이어야 하는 소리
 export interface Clock { now: () => number; play: (ev: Ev, when: number, dur: number, phase: Phase) => Voice | null }
 export type State = "idle" | "playing" | "paused";
 interface Slot { phase: Phase; start: number; from: number; next: number; told: boolean } // start 는 from 위치가 울리는 오디오 시각
@@ -70,7 +70,7 @@ export class Transport {
   }
 
   /** 지금 자리에서 다시 예약한다. 멈춘 음은 남은 길이만큼 다시 울린다 */
-  private anchor(t: number, at: number, resound: boolean) {
+  private anchor(t: number, at: number, resound: Ev["k"][]) {
     const s = this.slots[0];
     this.slots.length = 1 + this.keepAhead();
     s.from = t; s.start = at;
@@ -78,9 +78,11 @@ export class Transport {
     if (s.next < 0) s.next = s.phase.evs.length;
     let end = this.endOf(s);
     for (const x of this.slots.slice(1)) { x.start = end; x.from = 0; x.next = 0; x.told = false; end = this.endOf(x); }
-    if (resound) for (const e of s.phase.evs.slice(0, s.next)) {
+    for (const e of s.phase.evs.slice(0, s.next)) {
       const left = e.t + (e.d ?? 0) - t;
-      if (e.k === "piano" && left > 0.15) this.sound(e, at, left / this.speed(s.phase), s.phase);
+      if (!resound.includes(e.k)) continue;
+      if (e.k === "song") { if (left > 0.01) this.sound({ ...e, song: [e.song![1] - ((e.song![1] - e.song![0]) * left) / e.d!, e.song![1]] }, at, left / this.speed(s.phase), s.phase); }
+      else if (left > 0.15) this.sound(e, at, left / this.speed(s.phase), s.phase);
     }
   }
   private keepAhead() { return this.slots.length - 1; }
@@ -95,7 +97,7 @@ export class Transport {
   }
   resume() {
     if (this.state !== "paused") return;
-    this.anchor(this.held, this.clock.now() + LEAD, true);
+    this.anchor(this.held, this.clock.now() + LEAD, ["piano", "song"]);
     this.set("playing");
     this.tick();
   }
@@ -107,7 +109,7 @@ export class Transport {
     this.held = Math.min(Math.max(0, t), p.phase.dur);
     if (this.state !== "playing") return;
     this.silence();
-    this.anchor(this.held, this.clock.now() + LEAD, true);
+    this.anchor(this.held, this.clock.now() + LEAD, ["piano", "song"]);
     this.tick();
   }
   /** 연주 중 속도를 바꿔도 같은 박에서 이어진다 */
@@ -115,10 +117,10 @@ export class Transport {
     if (this.state === "playing") {
       const now = this.clock.now(), p = this.position(now)!;
       while (this.slots.length > 1 && this.slots[0].phase !== p.phase) this.slots.shift();
-      for (const v of this.voices) if (v.when > now) v.stop(now);
-      this.voices = this.voices.filter((v) => v.when <= now);
+      for (const v of this.voices) if (v.when > now || v.long) v.stop(now);
+      this.voices = this.voices.filter((v) => v.when <= now && !v.long);
       this.k = k;
-      this.anchor(p.t, now, false);
+      this.anchor(p.t, now, ["song"]);
       this.tick();
     } else this.k = k;
   }

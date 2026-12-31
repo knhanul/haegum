@@ -119,7 +119,7 @@ type Score struct {
 }
 
 const scoreSelect = `
-SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.edition, s.format, s.notation, s.document_id, m.page_count, s.start_page, s.end_page, v.id, v.no, v.reviewed, s.trashed_at, s.src_format, s.instrument, s.arranged_from, s.arrange_json, s.parts_json, v.origin
+SELECT s.id, s.piece_id, p.title, s.section_id, s.owner_id IS NULL, s.title, s.edition, s.format, s.notation, s.document_id, m.page_count, s.start_page, s.end_page, v.id, v.no, v.reviewed, s.trashed_at, s.src_format, s.instrument, s.arranged_from, json_remove(s.arrange_json, '$.spec'), s.parts_json, v.origin
   FROM scores s JOIN pieces p ON p.id = s.piece_id
   LEFT JOIN media_files m ON m.id = s.document_id
   LEFT JOIN score_versions v ON v.score_id = s.id AND v.owner_id = ?1 AND v.is_current = 1
