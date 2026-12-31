@@ -61,7 +61,8 @@ export async function keepScore(score: { id: string; piece_id: string; piece_tit
     step(((i + 1) / paths.length) * 0.4);
   }
   await navigator.serviceWorker?.register("/sw.js");
-  const app = (await (await fetch("/offline.json")).json()) as string[], c = await caches.open(CACHE), old = await c.keys();
+  const list = await fetch("/offline.json"); if (!list.ok) throw new Error("앱 화면 목록을 받지 못했습니다. 다시 눌러 보세요.");
+  const app = (await list.json()) as string[], c = await caches.open(CACHE), old = await c.keys();
   for (const r of old) { const p = new URL(r.url).pathname; if (p !== "/" && !app.includes(p)) await c.delete(r); } // 지난 배포의 화면은 치운다
   for (const [i, p] of ["/", ...app].entries()) { if (p === "/" || !(await c.match(p))) await c.add(p); step(0.4 + ((i + 1) / (app.length + 1)) * 0.6); }
   for (const r of rows) await run("body", "readwrite", (s) => s.put(r));

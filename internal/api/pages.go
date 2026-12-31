@@ -103,6 +103,9 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(name, "assets/") { // 파일 이름에 내용 해시가 들어 있다
 		cache = "private, max-age=31536000, immutable"
 	}
+	if name == "offline.json" || name == "sw.js" { // 새로 배포한 화면의 목록을 바로 받아야 한다
+		cache = "no-cache"
+	}
 	w.Header().Set("Cache-Control", cache)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 }

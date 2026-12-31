@@ -18,8 +18,8 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
   await step("휴대전화: 아래 메뉴로 다니고, 뒤로 가면 앞 화면", async () => {
     await go("/");
     await shot(p, "80-home-first");
-    for (const [t, h] of [["기초연습", "기초연습"], ["악보실", "악보실"], ["강의실", "강의실"], ["일지", "연습일지"]]) { await tab(t).tap(); await title(h); assert.equal(await tab(t).getAttribute("aria-current"), "page"); }
-    await tab("기초연습").tap();
+    for (const [t, h] of [["연습", "기초연습"], ["악보", "악보"], ["녹음", "녹음"], ["더보기", "더보기"]]) { await tab(t).tap(); await title(h); assert.equal(await tab(t).getAttribute("aria-current"), "page"); }
+    await tab("연습").tap();
     await p.getByRole("link", { name: /조율/ }).tap();
     await title("조율");
     await sleep(200);
@@ -92,8 +92,8 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
   });
 
   await step("휴대전화: 악보 등록하고 곡 화면에서 연습 시작", async () => {
-    await tab("악보실").tap();
-    await p.getByRole("link", { name: "등록", exact: true }).tap();
+    await tab("악보").tap();
+    await p.getByRole("link", { name: "파일로 등록" }).tap();
     await title("악보 등록");
     await shot(p, "85-upload");
     await p.locator("input[type=file][multiple]").setInputFiles(path.join(root, "e2e", "fixtures", "practice.musicxml"));
@@ -207,7 +207,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     await p.evaluate(() => scrollTo(0, 400));
     await sleep(300);
     const y = await p.evaluate(() => scrollY);
-    await p.getByRole("link", { name: /모두 보기/ }).evaluate((e) => e.click());
+    await p.getByRole("link", { name: /^오늘 .* 연습$/ }).evaluate((e) => e.click());
     await title("연습일지");
     assert.equal(await p.evaluate(() => scrollY), 0);
     await p.goBack();
@@ -218,7 +218,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
     const bad = [];
     for (const [w, h] of (process.env.SIZES ? JSON.parse(process.env.SIZES) : [[390, 844], [360, 640], [320, 568], [844, 390]])) {
       await p.setViewportSize({ width: w, height: h });
-      for (const u of ["/", "/basics", ...["tune", "bow", "scale", "ear", "metronome", "piano", "jangdan"].map((t) => `/basics?tab=${t}`), "/scores", `/pieces/${piece}`, `/practice/${score}`, "/lessons", `/learn/${lesson.id}`, "/journal", "/settings", "/settings?tab=sound", "/settings?tab=library", "/videos"]) {
+      for (const u of ["/", "/basics", ...["tune", "bow", "scale", "ear", "metronome", "piano", "jangdan"].map((t) => `/basics?tab=${t}`), "/scores", `/pieces/${piece}`, `/practice/${score}`, "/lessons", `/learn/${lesson.id}`, "/journal", "/settings", "/settings?tab=sound", "/settings?tab=library", "/videos", "/more", "/record", "/capture", "/drills", "/import", "/dictionary", "/setlists", "/link", "/offline", `/arrange/${score}`]) {
         await go(u);
         await sleep(/learn|practice/.test(u) ? 900 : 150);
         const r = await p.evaluate((w) => ({

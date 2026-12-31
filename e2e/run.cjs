@@ -17,6 +17,7 @@ const env = {
   PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), PUBLIC_ORIGIN: origin, DATA_DIR: data, MEDIA_ROOT: nas, MEDIA_EXPECT_SOURCE: "local",
   NUNI_ID_ISSUER: `http://${idp}`, NUNI_ID_CLIENT_ID: "nuni-music-web", NUNI_ID_CLIENT_SECRET: "e2e-client-secret", SESSION_SECRET: "e2e-session-secret-e2e-session-secret",
   NUNI_MUSIC_OWNER_ID: "00000000-0000-7000-8000-000000000001", OMR_WORKER_TOKEN: "e2e-worker-token-e2e-worker-token",
+  SCORES_ROOT: path.join(tmp, "scores"), SCORES_EXPECT_SOURCE: "local", // 악보 원본 폴더. 앱은 읽기만 한다
 };
 const procs = [];
 const start = (cmd, args) => { const p = spawn(cmd, args, { cwd: root, env, stdio: ["ignore", fs.openSync(path.join(tmp, path.basename(cmd) + ".log"), "a"), "inherit"] }); procs.push(p); return p; };
@@ -31,8 +32,8 @@ function video(to, seconds, title, size = "320x180", fps = 5) {
   fs.mkdirSync(cache, { recursive: true });
   const file = path.join(cache, `${title}-${seconds}-${size}-${fps}.mp4`);
   if (fs.existsSync(file)) return fs.copyFileSync(file, to);
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=size=${size}:rate=${fps}`, "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=22050", "-t", String(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-g", String(fps * 2), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "32k", "-metadata", `title=${title}`, file + ".tmp.mp4"]);
-  fs.renameSync(file + ".tmp.mp4", file);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=size=${size}:rate=${fps}`, "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=22050", "-t", String(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-g", String(fps * 2), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "32k", "-metadata", `title=${title}`, `${file}.${process.pid}.tmp.mp4`]);
+  fs.renameSync(`${file}.${process.pid}.tmp.mp4`, file);
   fs.copyFileSync(file, to);
 }
 
@@ -41,8 +42,8 @@ function noisy(to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.mkdirSync(cache, { recursive: true });
   if (!fs.existsSync(file)) {
-    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30,noise=alls=12:allf=t,scale=3840:2160", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "60", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "3700k", "-maxrate", "4500k", "-bufsize", "8M", "-pix_fmt", "yuv420p", "-c:a", "aac", file + ".tmp.mp4"]);
-    fs.renameSync(file + ".tmp.mp4", file);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30,noise=alls=12:allf=t,scale=3840:2160", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "60", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "3700k", "-maxrate", "4500k", "-bufsize", "8M", "-pix_fmt", "yuv420p", "-c:a", "aac", `${file}.${process.pid}.tmp.mp4`]);
+    fs.renameSync(`${file}.${process.pid}.tmp.mp4`, file);
   }
   fs.copyFileSync(file, to);
 }
@@ -68,6 +69,7 @@ async function step(name, fn) {
   if (process.env.ONLY === "slow") noisy(path.join(nas, "고급", "고급1강.mp4")); // 실제 중급 강의처럼 4K, 약 3.7Mbps
   else video(path.join(nas, "고급", "고급1강.mp4"), 25, "5");
   video(path.join(nas, "노니다", "모임.mp4"), 5, "6");
+  execFileSync("go", ["run", "./e2e/makescores", env.SCORES_ROOT, "12"], { cwd: root, stdio: "inherit" });
   // 스크롤바가 자리를 차지하는 실제 PC 와 같게 본다. 숨기면 폭이 오가는 문제를 놓친다
   const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   {
@@ -159,6 +161,7 @@ async function step(name, fn) {
 
   const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, spawnTool, get lessons() { return lessons; } };
   if (process.env.ONLY === "slow") { await require("./slow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
+  if (process.env.ONLY === "studio") { await require("./studio.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "scores") { await require("./scores.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "follow") { await require("./follow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
   if (process.env.ONLY === "phone") { await require("./phone.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
@@ -366,6 +369,7 @@ async function step(name, fn) {
   if (process.env.ONLY !== "core") await require("./scores.cjs")(kit);
   if (process.env.ONLY !== "core") await require("./follow.cjs")(kit);
   if (process.env.ONLY !== "core") await require("./phone.cjs")(kit);
+  if (process.env.ONLY !== "core") await require("./studio.cjs")(kit);
 
   await step("서버를 다시 시작해도 로그인과 기록이 남고, 누니 ID 가 멈춰도 계속 봄", async () => {
     id.kill();

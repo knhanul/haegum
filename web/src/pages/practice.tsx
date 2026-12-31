@@ -151,10 +151,14 @@ function BenchPage({ piece, row, doc, xml, mute, hide, params }: Data & { params
 
   // 연결한 휴대폰에 지금 상태를 알리고, 휴대폰의 단추를 그대로 받는다
   const far = useRemote(), pos = stage.state === "playing" ? stage.t.position() : null;
-  const stand: Stand | null = far.room?.host ? { page: "practice", title, piece_id: piece?.id ?? null, score_id: row?.id ?? null, version_id: row?.version_id ?? null, label: rangeLabel, from: range.from, to: range.to, bpm: bpmNow, base, playing: stage.state, mode: modeNames[full.mode], rounds: roundsOf(full), round: stage.phase?.round ?? 0, measure: stage.state === "playing" ? -1 : b.measure, click: full.click, recording: b.recording, sec: pos?.phase.cursor ? pos.phase.origin + pos.t : 0, rate: pos?.phase.cursor ? pos.phase.rate * stage.t.rate : 0 } : null;
+  const backs = score ? score.parts.map((_, i) => i).filter((i) => i > 0 && !mute.includes(i)) : []; // 휴대폰의 반주 크기는 끈 파트를 되살리지 않는다
+  const stand: Stand | null = far.room?.host ? { page: "practice", title, piece_id: piece?.id ?? null, score_id: row?.id ?? null, version_id: row?.version_id ?? null, label: rangeLabel, from: range.from, to: range.to, bpm: bpmNow, base, playing: stage.state, mode: modeNames[full.mode], rounds: roundsOf(full), round: stage.phase?.round ?? 0, measure: stage.state === "playing" ? -1 : b.measure, click: full.click, recording: b.recording, last: (score?.measures.length ?? 1) - 1, accomp: backs.length ? Math.max(...backs.map((i) => plan.parts[i] ?? 1)) : null, melody: (plan.parts[0] ?? 1) > 0, sec: pos?.phase.cursor ? pos.phase.origin + pos.t : 0, rate: pos?.phase.cursor ? pos.phase.rate * stage.t.rate : 0 } : null;
   useStand(stand, stage.phase?.round ?? 0, (c) => { switch (c.do) {
     case "play": if (stage.state !== "playing") void b.play(); break; case "pause": if (stage.state === "playing") void b.play(); break; case "stop": b.stop(); break; case "prev": b.move(-1); break; case "next": b.move(1); break;
     case "bpm": b.setBpm(Number(c.v)); break; case "repeat": toggleRepeat(); break; case "click": setPlan({ click: !full.click }); break; case "record": void b.toggleRec(); break;
+    case "volume": setPlan({ parts: { ...plan.parts, ...Object.fromEntries(backs.map((i) => [i, Math.min(1, Math.max(0, Number(c.v) || 0))])) } }); break;
+    case "melody": setPlan({ parts: { ...plan.parts, 0: (plan.parts[0] ?? 1) > 0 ? 0 : 1 } }); break;
+    case "range": if (Array.isArray(c.v) && score) { const top = score.measures.length - 1, [x, y] = c.v.map((n) => Math.min(top, Math.max(0, Math.round(Number(n) || 0)))); setRange(x, y); } break;
   } });
   const live = !b.mic.active && far.room?.host && far.pitch ? { hz: far.pitch.hz, midi: far.pitch.midi, cents: far.pitch.cents } : null, heard = live ? { ...b, live, mic: { ...b.mic, active: true } } : b;
 

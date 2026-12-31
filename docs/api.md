@@ -170,3 +170,46 @@ CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
 ### 연주 구간의 `anchor`
 
 `{ play: true, from, to, once, sync }`. `from`, `to` 는 0부터 센 처음과 끝 마디(없으면 전체), `once` 는 반복 기호를 따르지 않음, `sync` 는 `[마디 차례, 영상 시각 ms]` 의 목록입니다. `sync` 가 없으면 구간 길이를 악보의 박 비율로 나눠 위치를 어림합니다.
+
+## 악보 작업실 (3.0)
+
+바꾸는 요청은 모두 로그인, CSRF 와 소유자를 확인합니다. 남의 자료는 404 입니다. 동시에 고치면 409 와 지금 내용을 돌려줍니다.
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/score-folders?path` | NAS 악보 폴더 안의 폴더와 파일 수 |
+| POST, GET, DELETE | `/imports`, `/imports/{id}` | 등록 묶음. 파일별 판정(`new`, `same`, `edition`, `error`)과 상태 |
+| POST | `/imports/{id}/files` | 파일이나 ZIP 올리기 |
+| PATCH | `/imports/{id}/items` | 고르기, 이름, 판으로 잇기 |
+| POST | `/imports/{id}/start`, `pause`, `resume`, `retry` | 시작, 멈춤, 이어서, 실패한 것만 다시 |
+| GET | `/imports/{id}/report.csv` | 결과표 |
+| GET, POST, DELETE | `/watches`, `/watches/scan` | 살피는 폴더와 지금 다시 살피기 |
+| GET | `/facts`, `/versions/{id}/info`, `/sources` | 분석값, 변환 차이, 가져온 자리 |
+| PUT | `/scores/{id}/parts` | 성부의 이름, 숨김, 소리 |
+| POST | `/arrangements` | 편곡을 새 악보로 저장. 바탕 판과 설정을 함께 남깁니다 |
+| GET, POST, DELETE | `/exports`, `/songbooks` | `mscz`, `mxl`, `pdf`, `mid`, `mp3`, `png`, `svg`. 같은 판과 설정은 다시 만들지 않습니다 |
+| GET | `/engine` | 변환기 상태와 남은 일 |
+
+### 운지 사전
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET, POST, PUT | `/fingering/systems`, `/fingering/systems/{id}`, `/fingering/systems/{id}/symbols` | 표기 체계와 기호의 뜻(버전과 이력) |
+| GET, POST | `/fingering/groups`, `/fingering/assign` | 줄의 형식 묶음과 역할 정하기 |
+| GET | `/fingering/systems/{id}/cases`, `/evaluation`, `/symbols.csv` | 사례, 곡을 빼고 맞혀 본 결과, 기호표 |
+| POST | `/fingering/preview` | 판, 체계, 구간, 보호 방법을 받아 `preview_id`, 기준 버전, 음별 후보와 근거, 보류 까닭, 바뀔 수를 돌려줍니다 |
+| POST | `/fingering/apply` | 미리보기 ID 와 고른 음, 중복 방지 키. 그 사이 바뀌었으면 409 |
+| POST | `/fingering/batches/{id}/undo` | 묶음 취소. 그 뒤 손으로 고친 음은 두고 알려 줍니다 |
+| POST | `/fingering/edit`, `/reject`, `/rebuild` | 직접 수정과 잠금, 거절, 사례 다시 모으기 |
+| GET, POST | `/fingering/backup`, `/fingering/restore` | JSON 백업. `apply: false` 면 충돌과 사라진 출처만 보여 줍니다 |
+
+### 보면대와 기기 연결
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET, POST, PUT, DELETE | `/setlists` | 공연 순서 |
+| GET, PUT | `/scores/{id}/ink` | 쪽마다의 필기 |
+| POST | `/remotes`, `/remotes/join` | 한 번 쓰는 연결 번호 만들기와 들어가기 |
+| GET | `/remotes/{id}/socket` | WebSocket. `state`, `cmd`, `pitch`, `ping`. 순번이 지난 명령과 이미 처리한 ID 는 버립니다 |
+
+작업기는 `/worker/engine/…` 도 `OMR_WORKER_TOKEN` 으로 부릅니다.

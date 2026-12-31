@@ -42,7 +42,7 @@ module.exports = async ({ step, open, login, call, shot, until, sleep, origin, r
 
   await step("첫 방문 홈과 메뉴", async () => {
     await go("/");
-    assert.deepEqual(await p.locator("header nav a").allInnerTexts(), ["홈", "기초연습", "악보실", "강의실", "연습일지"]);
+    assert.deepEqual((await p.getByRole("navigation", { name: "메뉴" }).getByRole("link").allInnerTexts()).map((t) => t.trim()), ["이어하기", "악보실", "악보 등록", "운지 사전", "공연 순서", "기초연습", "문제 풀기", "녹음", "연습일지", "강의실", "휴대폰 연결", "설정"]);
     await sleep(300);
     await shot(p, "20-home-first");
   });

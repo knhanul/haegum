@@ -11,6 +11,11 @@
 | Audiveris 5.10.2 | 자동 악보 인식(서버의 별도 컨테이너) | AGPL-3.0, [소스](https://github.com/Audiveris/audiveris/tree/5.10.2). 고치지 않은 공식 배포본을 별도 프로그램으로 실행합니다. 앱에 묶거나 링크하지 않습니다 |
 | hls.js 1.7 | 스마트폰용 영상 재생 | Apache-2.0, [video-dev](https://github.com/video-dev/hls.js) |
 | FFmpeg | 스마트폰용 영상 변환(서버의 별도 컨테이너) | GPL-2.0 이상, Alpine 배포본을 별도 프로그램으로 실행합니다 |
+| MuseScore 3.6.2 | MSCZ 를 읽고 쓰기, PDF·MIDI·MP3 만들기(서버의 별도 컨테이너) | GPL-2.0, [소스](https://github.com/musescore/MuseScore/tree/v3.6.2). 고치지 않은 공식 배포본을 별도 프로그램으로 실행합니다. 앱에 묶거나 링크하지 않습니다 |
+| Pretendard | 화면 글꼴 | SIL Open Font License 1.1, [길형진](https://github.com/orioncactus/pretendard) |
+| 고운바탕 | 곡 제목 글꼴(`@fontsource/gowun-batang`) | SIL Open Font License 1.1 |
+| 나눔고딕 | 변환한 PDF 의 한글(작업기 컨테이너) | SIL Open Font License 1.1, 네이버 |
+| qrcode-generator | 휴대폰 연결 QR | MIT |
 | React, React Router, Tailwind CSS, Vite | 화면 | MIT |
 | modernc.org/sqlite | 서버 DB | BSD-3-Clause |
 

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/knhanul/haegum/internal/auth"
-	"github.com/knhanul/haegum/internal/library"
 	"github.com/knhanul/haegum/internal/files"
+	"github.com/knhanul/haegum/internal/library"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/store"
 )
@@ -286,6 +286,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("/pdfjs/", s.static)
 	m.HandleFunc("/audio/", s.static)
 	m.HandleFunc("/worklets/", s.static)
+	m.HandleFunc("GET /offline.json", s.static) // 인터넷 없이 볼 때 필요한 앱 파일 목록
 	m.HandleFunc("/", s.app)
 }
 
