@@ -5,7 +5,7 @@ import { saveTake, TakeRecorder } from "../audio/recorder";
 import type { SheetHandle } from "../components/sheet";
 import { api, uuid } from "../lib/api";
 import { latency, prefs } from "../lib/prefs";
-import type { PitchData, Recording } from "../lib/types";
+import type { Backing, PitchData, Recording } from "../lib/types";
 import { sobak, type Jangdan } from "../music/jangdan";
 import type { Timeline } from "../music/timeline";
 import { analyzeTake, suspectLeak, type NoteResult, type Target } from "../pitch/analyze";
@@ -18,7 +18,7 @@ export interface Accompany { jangdan: Jangdan; on: boolean; pulses: number } // 
 export interface Summary { rounds: number; bpm: number; full: boolean; pitch: PitchData | null; why: string; recording: Recording | null; recError: string }
 interface Opts {
   line: Timeline | null; plan: Plan; setPlan: (p: Partial<Plan>) => void; view: React.RefObject<SheetHandle | null>; log: LogInfo; accompany: Accompany | null; analyze: boolean;
-  title: string; rangeInfo: Record<string, unknown>; measureOf?: (id: string) => number | undefined; style: "basic" | "song" | "gugak";
+  title: string; rangeInfo: Record<string, unknown>; measureOf?: (id: string) => number | undefined; style: "basic" | "song" | "gugak"; backing?: (bpm: number) => Backing | undefined; // 반주를 따로 두어 나중에 크기를 바꾼다
 }
 
 /** 장단을 악보의 시간에 맞춰 얹는다. 못갖춘마디가 있으면 첫 온마디에서 시작한다 */
@@ -72,7 +72,7 @@ export function useBench(o: Opts) {
     if (!take || take.ms < 700) return;
     const { log, title, rangeInfo } = ref.current;
     try {
-      const r = await saveTake(uuid(), take.blob, { piece_id: log.piece_id ?? null, score_id: log.score_id ?? null, title, range: { ...rangeInfo, marks: m.marks.slice(0, 200) }, bpm: m.bpm || null, duration_ms: take.ms, offset_ms: Math.round((m.marks[0]?.[0] ?? 0) * 1000), created_at: Date.now() - take.ms });
+      const r = await saveTake(uuid(), take.blob, { piece_id: log.piece_id ?? null, score_id: log.score_id ?? null, title, range: { ...rangeInfo, marks: m.marks.slice(0, 200) }, backing: ref.current.backing?.(m.bpm), bpm: m.bpm || null, duration_ms: take.ms, offset_ms: Math.round((m.marks[0]?.[0] ?? 0) * 1000), created_at: Date.now() - take.ms });
       setSummary((s) => ({ ...(s ?? blank()), recording: r, recError: "" }));
     } catch (e) { setSummary((s) => ({ ...(s ?? blank()), recError: `${(e as Error).message} 녹음은 이 기기에 남아 있습니다.` })); }
   }, []);

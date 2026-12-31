@@ -297,28 +297,6 @@ export function tidyAll(xml: string): string {
   return e.xml;
 }
 
-const TONIC = [0, 4, 1, 5, 2, 6, 3]; // 5도씩 갈 때 으뜸음 글자
-/** 연습용 조옮김. 새 문서를 돌려주고 원본은 건드리지 않는다. id 는 그대로라 강조와 표시가 이어진다 */
-export function transpose(xml: string, semis: number): string {
-  if (!semis) return xml;
-  const doc = parseXml(xml), s = readScore(doc);
-  const shift = (f: number) => { let v = f + 7 * semis; while (v > 6) v -= 12; while (v < -6) v += 12; return v; };
-  const letter = (f: number) => TONIC[((f % 7) + 7) % 7];
-  for (const n of s.notes) {
-    if (!n.pitch) continue;
-    const f = s.measures[n.measure].fifths, g = shift(f);
-    const move = (((letter(g) - letter(f)) % 7) + 7) % 7;
-    const at = LETTERS.indexOf(n.pitch.step) + move, step = LETTERS[at % 7], to = toMidi(n.pitch) + semis;
-    let p: Pitch = { step, alter: 0, octave: n.pitch.octave };
-    p.octave += Math.round((to - toMidi(p)) / 12);
-    p.alter = to - toMidi(p);
-    if (Math.abs(p.alter) > 1) p = spell(to, g);
-    kid(n.el, "pitch")!.replaceWith(pitchEl(doc, p));
-  }
-  for (const k of Array.from(doc.getElementsByTagNameNS("*", "fifths"))) k.textContent = String(shift(Number(k.textContent) || 0));
-  return tidyAll(serialize(doc));
-}
-
 export interface Mark { kind: string; note?: string; m: number; b: number; p?: number; value: string }
 /** 내보낼 때 운지·줄·활·메모를 표준 요소로 넣는다. 표준에 없는 표시는 글자로 남긴다 */
 export function withMarks(xml: string, marks: Mark[]): string {

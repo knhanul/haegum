@@ -178,7 +178,7 @@ export function PdfView({ documentId, page, onPage, pageCount, start, score, exp
       {error && <div className="p-3"><Failed message={error} retry={() => setAttempt((n) => n + 1)} /></div>}
       <div ref={box} className="sheet relative min-h-0 flex-1" tabIndex={0} aria-label={`교재 ${page}쪽`} aria-busy={busy}>
         <div className="relative mx-auto w-fit" onClick={(e) => { const r = canvas.current!.getBoundingClientRect(); onPoint?.((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}><canvas ref={canvas} hidden={!!error} />{!busy && overlay}</div>
-        {busy && !error && <p className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-1 text-sm text-muted" role="status">교재를 여는 중입니다</p>}
+        {busy && !error && <p className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-panel px-4 py-1 text-sm text-muted" role="status">교재를 여는 중입니다</p>}
       </div>
     </div>
   );

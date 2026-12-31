@@ -1,7 +1,8 @@
+import { transposeAll as transpose } from "./arrange";
 // @vitest-environment jsdom
 import { describe, expect, test } from "vitest";
 import fixture from "../../../e2e/fixtures/practice.musicxml?raw";
-import { Editor, reanchor, spell, transpose, withMarks } from "./edit";
+import { Editor, reanchor, spell, withMarks } from "./edit";
 import { readScore, toMidi } from "./model";
 import { buildTimeline } from "./timeline";
 import { midiToXml } from "./midi";

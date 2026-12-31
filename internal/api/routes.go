@@ -9,6 +9,7 @@ import (
 
 	"github.com/knhanul/haegum/internal/auth"
 	"github.com/knhanul/haegum/internal/library"
+	"github.com/knhanul/haegum/internal/files"
 	"github.com/knhanul/haegum/internal/media"
 	"github.com/knhanul/haegum/internal/store"
 )
@@ -36,7 +37,7 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	on("GET /auth/me", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		sess := auth.From(r.Context())
-		return ok(w, map[string]any{"nickname": sess.Nickname, "csrf_token": sess.CSRF, "expires_at": sess.ExpiresAt}, nil)
+		return ok(w, map[string]any{"nickname": sess.Nickname, "user_key": files.Sum([]byte("offline:" + uid))[:24], "csrf_token": sess.CSRF, "expires_at": sess.ExpiresAt}, nil)
 	})
 	on("POST /auth/logout", func(w http.ResponseWriter, r *http.Request, uid string) error {
 		s.links.DropLogin(auth.From(r.Context()).Key())

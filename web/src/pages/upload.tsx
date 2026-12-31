@@ -60,7 +60,7 @@ export function UploadPage() {
   };
   return (
     <Page title="악보 등록">
-      <div className={`grid place-items-center rounded-2xl border-2 border-dashed p-8 text-center ${over ? "border-blue bg-blue-soft" : "border-[#c9d0dc]"}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
+      <div className={`grid place-items-center rounded-2xl border-2 border-dashed p-8 text-center ${over ? "border-blue bg-blue-soft" : "border-edge"}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
         <p className="font-semibold">{phone ? "PDF, 사진, MusicXML, MIDI 악보를 올립니다" : "PDF, 사진(JPG, PNG), MusicXML, MIDI 파일을 놓거나 고르세요"}</p>
         <p className="mt-1 text-sm text-muted">사진은 여러 장을 한 악보로 묶습니다. 원본은 바꾸지 않고 내 자료로만 저장합니다.</p>
         {phone ? <div className="mt-4 grid w-full grid-cols-2 gap-2"><label className="btn btn-primary">사진 찍기<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files!); e.target.value = ""; }} /></label><button className="btn" onClick={() => input.current?.click()}>파일 고르기</button></div> : <button className="btn btn-primary mt-4" onClick={() => input.current?.click()}>파일 고르기</button>}

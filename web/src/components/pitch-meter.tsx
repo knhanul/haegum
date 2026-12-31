@@ -7,11 +7,11 @@ export function PitchMeter({ cents, hz, midi, tolerance, label, big }: { cents: 
   // 악기를 들고 떨어져서 볼 때는 숫자와 막대를 크게 보인다
   if (big) return (
     <div className="grid gap-3 py-3 text-center">
-      <p className={`text-3xl font-bold ${good ? "text-[#0b6b40]" : cents !== null ? "text-loop" : "text-muted"}`} data-testid="pitch-word">{word}</p>
+      <p className={`text-3xl font-bold ${good ? "text-good" : cents !== null ? "text-loop" : "text-muted"}`} data-testid="pitch-word">{word}</p>
       <div className="relative h-28 overflow-hidden rounded-2xl bg-tint" role="img" aria-label={cents === null ? "음정 표시 없음" : `목표음보다 ${Math.round(cents)}센트`}>
-        <i className="absolute inset-y-0 bg-[#c9f0da]" style={{ left: `${50 - tolerance}%`, width: `${tolerance * 2}%` }} />
-        <i className="absolute inset-y-0 left-1/2 w-0.5 bg-ink/40" />
-        {c !== null && <i className={`absolute inset-y-2 w-2.5 -translate-x-1/2 rounded-full ${good ? "bg-[#0b8f53]" : "bg-loop"}`} style={{ left: `${50 + c}%` }} />}
+        <i className="absolute inset-y-0 bg-good-soft" style={{ left: `${50 - tolerance}%`, width: `${tolerance * 2}%` }} />
+        <i className="absolute inset-y-0 left-1/2 w-0.5 bg-solid/40" />
+        {c !== null && <i className={`absolute inset-y-2 w-2.5 -translate-x-1/2 rounded-full ${good ? "bg-good" : "bg-loop"}`} style={{ left: `${50 + c}%` }} />}
       </div>
       <div className="flex items-center justify-between text-muted tabular-nums"><span>낮음</span><span className="text-3xl font-bold text-ink" data-testid="pitch-cents">{cents === null ? "" : `${cents > 0 ? "+" : ""}${Math.round(cents)}센트`}<small className="block text-sm font-medium text-muted">{hz ? `${hz.toFixed(1)}Hz` : ""}</small></span><span>높음</span></div>
     </div>
@@ -20,12 +20,12 @@ export function PitchMeter({ cents, hz, midi, tolerance, label, big }: { cents: 
     <div>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-2xl font-bold">{label ?? (midi === null ? "" : noteName(midi))}</span>
-        <span className={`text-lg font-bold ${good ? "text-[#0b6b40]" : cents !== null ? "text-loop" : "text-muted"}`} data-testid="pitch-word">{word}</span>
+        <span className={`text-lg font-bold ${good ? "text-good" : cents !== null ? "text-loop" : "text-muted"}`} data-testid="pitch-word">{word}</span>
       </div>
       <div className="relative mt-2 h-12 overflow-hidden rounded-xl bg-tint" role="img" aria-label={cents === null ? "음정 표시 없음" : `목표음보다 ${Math.round(cents)}센트`}>
-        <i className="absolute inset-y-0 bg-[#c9f0da]" style={{ left: `${50 - tolerance}%`, width: `${tolerance * 2}%` }} />
-        <i className="absolute inset-y-0 left-1/2 w-0.5 bg-ink/40" />
-        {c !== null && <i className={`absolute inset-y-1 w-1.5 -translate-x-1/2 rounded-full ${good ? "bg-[#0b8f53]" : "bg-loop"}`} style={{ left: `${50 + c}%` }} />}
+        <i className="absolute inset-y-0 bg-good-soft" style={{ left: `${50 - tolerance}%`, width: `${tolerance * 2}%` }} />
+        <i className="absolute inset-y-0 left-1/2 w-0.5 bg-solid/40" />
+        {c !== null && <i className={`absolute inset-y-1 w-1.5 -translate-x-1/2 rounded-full ${good ? "bg-good" : "bg-loop"}`} style={{ left: `${50 + c}%` }} />}
       </div>
       <div className="mt-1 flex justify-between text-sm text-muted tabular-nums"><span>낮음</span><span data-testid="pitch-cents">{cents === null ? "" : `${cents > 0 ? "+" : ""}${Math.round(cents)}센트`}{hz ? ` · ${hz.toFixed(1)}Hz` : ""}</span><span>높음</span></div>
     </div>

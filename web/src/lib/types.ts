@@ -27,7 +27,7 @@ export interface Note {
 }
 export type Layout = "split" | "video" | "score" | "score_only";
 export interface Settings { default_rate: number; split_percent: number; layout: Layout }
-export interface Me { nickname: string; csrf_token: string; expires_at: number }
+export interface Me { nickname: string; user_key?: string; csrf_token: string; expires_at: number }
 export interface Dashboard { last_lesson: Lesson | null; courses: Course[]; recent_notes: Note[] }
 
 export interface AdminFile {
@@ -59,7 +59,12 @@ export interface Job { id: string; score_id: string; state: "queued" | "running"
 export interface Score {
   id: string; piece_id: string; piece_title: string; section_id: string | null; shared: boolean; title: string; edition: string; format: "pdf" | "image" | "musicxml" | "midi"; notation: "staff" | "jeonggan";
   document_id: string | null; page_count: number | null; start_page: number | null; end_page: number | null; version_id: string | null; version_no: number | null; reviewed: boolean | null; trashed_at?: number; files: ScoreFile[]; job: Job | null;
+  src_format: string; instrument: string; arranged_from: string | null; arrange: Arrangement | Record<string, never>; parts: Record<string, PartSetting>; origin: string | null; engine: EngineJob | null;
 }
+export interface PartSetting { hidden?: boolean; mute?: boolean; name?: string; role?: string }
+export interface Arrangement { profile: string; sound: number; clef: string; write: number; timbre: number; parts: number[]; moveAll: boolean; level?: string; harmony?: string; made?: { part: string; how: "extract" | "new" | "move" }[] }
+export interface EngineJob { id: string; kind: "import" | "export" | "songbook"; score_id: string | null; version_id: string | null; format: string; name: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; attempt: number; message: string; log: string; engine: string; file_id: string | null; report: Report | Record<string, never>; created_at: number; finished_at: number | null }
+export interface Report { ok: boolean; measures: [number, number]; notes: [number, number]; texts: [number, number]; matched: number; counts: Record<string, number>; diffs: { measure: number; part: number; kind: string; before: string; after: string }[]; bars: number[]; hidden_parts: string[]; duplicates: string[]; moved: string[] }
 export interface Link {
   id: string; own: boolean; lesson_id: string; lesson_title: string; lesson_no: number | null; lesson_type: LessonType; course_title: string; video_id: string | null;
   piece_id: string; piece_title: string; section_id: string | null; score_id: string | null; start_ms: number | null; end_ms: number | null; anchor: { from?: number; to?: number; page?: number; play?: boolean; once?: boolean; sync?: [number, number][] }; label: string; // play 면 연주 영상 구간이다
@@ -75,4 +80,6 @@ export interface PracticeSession { id: string; activity: string; piece_id: strin
 export interface PracticeStats { days: { day: string; ms: number; by: Record<string, number> }[]; pieces: { piece_id: string; title: string; ms: number; best_bpm: number | null; rounds: number; last_at: number; rating: number; goal: string }[] }
 export interface PitchRow { id: string; piece_id: string | null; score_id: string | null; created_at: number; data: PitchData }
 export interface PitchData { cents: number | null; timing: number | null; judged: number; held: number; range?: string; bpm?: number; notes: { midi: number; cents?: number; verdict: string; finger?: string; string?: string; onset?: number; m?: number }[] }
-export interface Recording { id: string; file_id: string; mime: string; size_bytes: number; piece_id: string | null; piece_title: string | null; score_id: string | null; title: string; range: { from?: number; to?: number; label?: string; kind?: string; marks?: [number, number, number?][] }; bpm: number | null; duration_ms: number; offset_ms: number; note: string; trashed_at?: number; created_at: number }
+export interface Recording { id: string; file_id: string; mime: string; size_bytes: number; piece_id: string | null; piece_title: string | null; score_id: string | null; title: string; range: { from?: number; to?: number; label?: string; kind?: string; marks?: [number, number, number?][] }; bpm: number | null; duration_ms: number; offset_ms: number; note: string; trashed_at?: number; created_at: number; edit: TakeEdit; backing: Backing | Record<string, never> }
+export interface TakeEdit { from?: number; to?: number; gain?: number; reverb?: number; denoise?: number; backing?: number }
+export interface Backing { version_id: string; bpm: number; from: number; to: number; parts: number[] }

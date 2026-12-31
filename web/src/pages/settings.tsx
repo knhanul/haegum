@@ -4,24 +4,25 @@ import { api, get, useGet } from "../lib/api";
 import { bytes, clock, plain, when } from "../lib/format";
 import type { AdminFile, Course, Lesson, LessonDocument, ScanItem, ScanRun, StorageStatus, Suggestion } from "../lib/types";
 import { usePhone } from "../lib/phone";
-import { Failed, Icon, Loading, Page } from "../components/ui";
+import { Chips, Failed, Icon, Loading, Page } from "../components/ui";
 import { lessonLabel } from "../components/lesson-row";
 import { useSession } from "../app";
 import { ConverterSettings, HaegumSettings, KeySettings, SoundSettings, Trash } from "./settings-practice";
+import { setLook, useLook, type Frame, type Theme } from "../lib/look";
 import advanced from "../../../data/advanced-textbook-mapping.json";
 import intermediate from "../../../data/intermediate-textbook-mapping.json";
 
-const tabs = [["sound", "소리와 마이크"], ["haegum", "해금"], ["keys", "단축키와 페달"], ["library", "강의 자료"], ["convert", "악보 변환기"], ["trash", "휴지통"], ["account", "재생과 계정"]] as const;
+const tabs = [["look", "화면"], ["sound", "소리와 마이크"], ["haegum", "해금"], ["keys", "단축키와 페달"], ["library", "강의 자료"], ["convert", "악보 변환기"], ["trash", "휴지통"], ["account", "재생과 계정"]] as const;
 
 export function SettingsPage() {
   const { me, settings, saveSettings, logout } = useSession();
   const [params, setParams] = useSearchParams();
   const [version, setVersion] = useState(0); // 스캔이나 편집 뒤에 아래 목록을 다시 읽는다
   const changed = () => setVersion((v) => v + 1);
-  const tab = params.get("lesson") ? "library" : tabs.some(([k]) => k === params.get("tab")) ? params.get("tab")! : "sound";
+  const tab = params.get("lesson") ? "library" : tabs.some(([k]) => k === params.get("tab")) ? params.get("tab")! : "look";
   const phone = usePhone(), list = phone && !params.get("tab") && !params.get("lesson");
   if (list) return (
-    <Page title="설정" back="/">
+    <Page title="설정" back="/more">
       <ul className="overflow-hidden rounded-2xl bg-tint">{tabs.map(([k, n]) => <li key={k} className="border-b border-line last:border-0"><Link className="flex min-h-14 items-center gap-3 px-4 active:bg-blue-soft" to={`/settings?tab=${k}`}><span className="flex-1 font-semibold">{n}</span><span className="text-muted"><Icon name="right" size={18} /></span></Link></li>)}</ul>
       <Link className="btn mt-4 w-full" to="/videos">동영상 관리</Link>
     </Page>
@@ -29,7 +30,7 @@ export function SettingsPage() {
   return (
     <Page title={phone ? tabs.find(([k]) => k === tab)![1] : "설정"} back="/settings">
       {!phone && <div className="mb-8 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>}
-      {tab === "sound" && <SoundSettings />}{tab === "haegum" && <HaegumSettings />}{tab === "keys" && <KeySettings />}{tab === "trash" && <Trash />}{tab === "convert" && <ConverterSettings />}
+      {tab === "look" && <LookSettings />}{tab === "sound" && <SoundSettings />}{tab === "haegum" && <HaegumSettings />}{tab === "keys" && <KeySettings />}{tab === "trash" && <Trash />}{tab === "convert" && <ConverterSettings />}
       {tab === "library" && <div className="grid gap-12">
         <p className="-mb-6 flex flex-wrap items-center gap-2 text-muted">연주 구간을 정하거나 강의별 악보를 넣으려면 <Link className="btn btn-small" to="/videos">동영상 관리</Link></p>
         <Storage onApplied={changed} />
@@ -49,6 +50,14 @@ export function SettingsPage() {
         </section>}
     </Page>
   );
+}
+
+function LookSettings() {
+  const v = useLook();
+  return <section className="grid max-w-xl gap-6">
+    <Chips label="밝기" options={[["auto", "기기 설정대로"], ["light", "밝게"], ["dark", "어둡게"]] as [Theme, string][]} value={v.theme} onChange={(theme) => setLook({ theme })} />
+    <div><Chips label="화면 틀" options={[["auto", "화면 크기에 맞게"], ["pc", "PC"], ["tablet", "태블릿"], ["phone", "휴대폰"]] as [Frame, string][]} value={v.frame} onChange={(frame) => setLook({ frame })} /><p className="mt-2 text-sm text-muted">이 기기에만 적용됩니다. 태블릿에서 PC 틀이나 휴대폰 틀을 골라 고정할 때 쓰세요. PC 브라우저에서는 창 크기를 따릅니다.</p></div>
+  </section>;
 }
 
 const useRun = () => {
@@ -160,7 +169,7 @@ function ScanPreview({ scan, onDone }: { scan: ScanRun & { items: ScanItem[] }; 
                 <span className="font-semibold">{i.name}</span>
                 <span className="text-sm text-muted">{i.folder && `${i.folder} · `}{i.kind === "document" ? "PDF" : "영상"} · {bytes(i.size_bytes)}</span>
               </div>
-              {(i.reasons?.length || i.duplicate_of) && <p className="text-sm text-[#7a4d00]">{[...(i.reasons ?? []), ...(i.duplicate_of ? [`같은 파일로 보임: ${i.duplicate_of}`] : [])].join(" · ")}</p>}
+              {(i.reasons?.length || i.duplicate_of) && <p className="text-sm text-warn">{[...(i.reasons ?? []), ...(i.duplicate_of ? [`같은 파일로 보임: ${i.duplicate_of}`] : [])].join(" · ")}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <select className="field field-small w-auto" aria-label={`${i.name} 처리`} value={v.action === "relink" ? `relink:${v.media_id}` : v.action}
                   onChange={(e) => { const [action, media_id] = e.target.value.split(":"); put(i.id, { action, media_id }); }}>
@@ -332,7 +341,7 @@ function DocumentEditor({ lessonId, books, onSaved }: { lessonId: string; books:
     onSaved();
   });
   return (
-    <div className="mt-5 border-t border-[#d5dae3] pt-4">
+    <div className="mt-5 border-t border-edge pt-4">
       <h3 className="mb-2">연결한 교재</h3>
       {!books.length && <p className="text-sm text-muted">등록한 PDF 가 없습니다. 먼저 NAS 를 스캔해 주세요.</p>}
       <ul className="grid gap-2">
@@ -393,10 +402,10 @@ function Mapping({ onApplied }: { onApplied: () => void }) {
             <thead><tr className="border-b border-line text-sm text-muted"><th className="py-2">강의</th><th>쪽</th><th>악보</th><th>곡명</th><th>결과</th></tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={i} className="border-b border-line"><td className="py-2">{r.lesson_no}강</td><td>{r.start_page}~{r.end_page}</td><td>{r.score_page ?? "-"}</td><td>{r.song_title}</td>
-                <td>{r.state === "error" ? <span className="text-[#a42525]">{r.error}</span> : r.state === "unchanged" ? "이미 연결됨" : `${r.lesson_title}에 연결`}</td></tr>
+                <td>{r.state === "error" ? <span className="text-bad">{r.error}</span> : r.state === "unchanged" ? "이미 연결됨" : `${r.lesson_title}에 연결`}</td></tr>
             ))}</tbody>
           </table>
-          {bad > 0 ? <p className="mt-3 text-[#a42525]">{bad}줄을 고쳐야 반영할 수 있습니다.</p> : fresh > 0 && <button className="btn btn-primary mt-3" disabled={act.busy} onClick={() => send(true)}>{fresh}개 연결하기</button>}
+          {bad > 0 ? <p className="mt-3 text-bad">{bad}줄을 고쳐야 반영할 수 있습니다.</p> : fresh > 0 && <button className="btn btn-primary mt-3" disabled={act.busy} onClick={() => send(true)}>{fresh}개 연결하기</button>}
         </div>
       )}
     </section>

@@ -74,7 +74,7 @@ function Pages({ row, per, at, grids, onGrids, onCell }: { row: ScoreRow; per: n
         {image ? <ImagePage key={page} file={row.files[page - 1]} zoom={1} overlay={overlay} onPoint={drawing ? point : undefined} />
           : <PdfView documentId={row.document_id ?? `file:${row.files[0]?.file_id}`} pageCount={row.document_id ? row.page_count : null} page={page} onPage={(n) => { setPage(n); setFrom(null); }} score={first} expanded={false} onExpand={() => {}} overlay={overlay} onPoint={drawing ? point : undefined} />}
       </div>
-      <div className="max-h-[45%] flex-none overflow-auto border-t border-line bg-white p-2">
+      <div className="max-h-[45%] flex-none overflow-auto border-t border-line bg-panel p-2">
         <div className="flex flex-wrap items-center gap-2">
           {image && pages > 1 && <span className="flex items-center gap-1"><button className="btn btn-small" disabled={page <= 1} onClick={() => setPage(page - 1)}>앞</button><span className="text-sm">{page} / {last}</span><button className="btn btn-small" disabled={page >= last} onClick={() => setPage(page + 1)}>다음</button></span>}
           <button className="btn btn-small" aria-pressed={drawing} onClick={() => { setDrawing(!drawing); setFrom(null); }}>{drawing ? "그만두기" : "칸 자리 표시하기"}</button>

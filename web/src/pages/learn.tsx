@@ -157,13 +157,13 @@ function Study({ lesson }: { lesson: Lesson }) {
         {status && <button className="btn btn-small badge-warn flex-none" onClick={p.save}>{status} · 다시</button>}
         <div className="hidden flex-none items-center gap-2 lg:flex">{go(prev, "이전 강의")}{go(next, "다음 강의")}</div>
         <div className="hidden flex-none rounded-xl bg-tint p-1 sm:flex" role="group" aria-label="화면 배치">
-          {layouts.map(([k, label]) => <button key={k} aria-pressed={layout === k} onClick={() => setLayout(k)} className="h-9 rounded-lg px-3 text-sm font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink">{label}</button>)}
+          {layouts.map(([k, label]) => <button key={k} aria-pressed={layout === k} onClick={() => setLayout(k)} className="h-9 rounded-lg px-3 text-sm font-semibold text-muted aria-pressed:bg-panel aria-pressed:text-ink">{label}</button>)}
         </div>
         <button className="btn btn-small sm:hidden" aria-expanded={actionsAt} onClick={() => setActionsAt(!actionsAt)}>화면</button>
         <Star on={p.progress.favorite} onClick={() => p.mark({ favorite: !p.progress.favorite })} />
       </header>
       {actionsAt && (
-        <div className="learn-bar fixed top-[52px] right-2 z-30 grid gap-2 rounded-2xl border border-line bg-white p-3 shadow-lg sm:hidden">
+        <div className="learn-bar fixed top-[52px] right-2 z-30 grid gap-2 rounded-2xl border border-line bg-panel p-3 shadow-lg sm:hidden">
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="화면 배치">{layouts.map(([k, label]) => <button key={k} className="chip" aria-pressed={layout === k} onClick={() => { setLayout(k); setActionsAt(false); }}>{label}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">{go(prev, "이전 강의")}{go(next, "다음 강의")}</div>
         </div>
@@ -175,20 +175,20 @@ function Study({ lesson }: { lesson: Lesson }) {
             {v ? <video {...p.props} onClick={p.toggle} aria-label={lesson.title} /> : <p className="p-6 text-white">연결된 영상이 없습니다.</p>}
             {p.waiting && !p.error && <p className="pointer-events-none absolute rounded-full bg-black/70 px-4 py-1.5 text-white" role="status">영상을 받는 중입니다</p>}
             {p.error && (
-              <div className="absolute inset-0 grid place-content-center gap-3 bg-ink/90 p-6 text-center text-white" role="alert">
+              <div className="absolute inset-0 grid place-content-center gap-3 bg-solid/90 p-6 text-center text-white" role="alert">
                 <p>{p.error}</p>
                 <p className="text-sm">마지막 위치 {clock(p.time * 1000)}</p>
                 <button className="btn mx-auto text-ink" onClick={p.retry}>다시 시도</button>
               </div>
             )}
             {p.conflict && (
-              <div className="absolute inset-x-2 top-2 rounded-xl bg-white p-3 text-sm shadow-lg" role="alert">
+              <div className="absolute inset-x-2 top-2 rounded-xl bg-panel p-3 text-sm shadow-lg" role="alert">
                 <p>다른 기기에서 {clock(p.conflict.position_ms)}까지 봤습니다.</p>
                 <div className="mt-2 flex flex-wrap gap-2"><button className="btn btn-small btn-primary" onClick={() => p.settle(true)}>{clock(p.conflict.position_ms)}로 이동</button><button className="btn btn-small" onClick={() => p.settle(false)}>여기서 계속</button></div>
               </div>
             )}
             {p.resumed && !p.conflict && !p.playing && !p.error && (
-              <div className="absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-center gap-3 rounded-xl bg-white p-2 text-sm">
+              <div className="absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-center gap-3 rounded-xl bg-panel p-2 text-sm">
                 <span>{clock(p.time * 1000)}부터 이어 봅니다</span><button className="btn btn-small" onClick={p.restart}>처음부터</button>
               </div>
             )}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { backOnline, kept } from "./offline";
 import type { Me, Progress } from "./types";
 
 export class ApiError extends Error {
@@ -34,13 +35,25 @@ export async function api<T>(method: string, path: string, body?: unknown, init:
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
+    const own = write ? null : await kept(path);
+    if (own) return JSON.parse(await own.text()) as T;
     throw new ApiError(0, "network", "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.", null);
   }
   if (!res.ok) throw await errorOf(res);
+  if (!write) backOnline();
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
 export const get = <T,>(path: string, signal?: AbortSignal) => api<T>("GET", path, undefined, { signal });
+
+/** 악보 본문이나 파일을 받는다. 끊긴 곳에서는 이 기기에 둔 것을 쓴다 */
+export async function getBlob(path: string): Promise<Blob> {
+  let res: Response;
+  try { res = await fetch(`/api/v1${path}`); } catch { const own = await kept(path); if (own) return own; throw new ApiError(0, "network", "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.", null); }
+  if (!res.ok) throw await errorOf(res);
+  return res.blob();
+}
+export const getText = async (path: string) => (await getBlob(path)).text();
 
 export async function loadMe(): Promise<Me> {
   const me = await get<Me>("/auth/me");

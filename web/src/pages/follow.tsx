@@ -184,7 +184,7 @@ function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLi
         {here?.mine && active && <p className="absolute top-2 left-2 rounded-full bg-blue px-4 py-1.5 font-bold text-white" role="status">내 차례</p>}
         {phone && status && active && !here?.mine && <p className="absolute top-2 left-2 rounded-full bg-black/65 px-3 py-1 text-sm font-semibold text-white" role="status">{status} · {clip.rate}배</p>}
         {wait > 0 && <p className="absolute grid size-24 place-items-center rounded-full bg-black/70 text-5xl font-bold text-white">{wait}</p>}
-        {clip.error && <div className="absolute inset-0 grid place-content-center gap-3 bg-ink/90 p-4 text-center text-white" role="alert"><p>{clip.error}</p><button className="btn mx-auto text-ink" onClick={clip.retry}>다시 시도</button></div>}
+        {clip.error && <div className="absolute inset-0 grid place-content-center gap-3 bg-solid/90 p-4 text-center text-white" role="alert"><p>{clip.error}</p><button className="btn mx-auto text-ink" onClick={clip.retry}>다시 시도</button></div>}
       </section>
       <section className="follow-sheet" aria-label="악보">
         <Sheet ref={sheet} xml={xml} score={score} zoom={pf.zoom} show={pf.show} marks={marks.marks} hwang={pf.hwang} follow range={whole || tapping ? null : { from: line.visits[range.from].measure, to: line.visits[range.to].measure }}
@@ -206,7 +206,7 @@ function Follow({ lesson, link, open, onSaved }: { lesson: Lesson; link: ScoreLi
             </div>
           ) : (
             <div className="grid gap-4">
-              {!map.exact && <div className="rounded-xl bg-[#fff0d0] px-4 py-3 text-sm text-[#7a4d00]"><p>아직 박자를 맞추지 않아 악보의 위치는 어림한 것입니다.</p><button className="mt-1 font-semibold underline" onClick={() => { stop(); setNext(0); setTapping(true); }}>악보와 박자 맞추기</button></div>}
+              {!map.exact && <div className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><p>아직 박자를 맞추지 않아 악보의 위치는 어림한 것입니다.</p><button className="mt-1 font-semibold underline" onClick={() => { stop(); setNext(0); setTapping(true); }}>악보와 박자 맞추기</button></div>}
               {!phone && <>{sections.mode}{sections.rate}{sections.range}{sections.rounds}</>}
               <section className="flex flex-wrap gap-2 border-t border-line pt-3">{map.exact && <button className="btn btn-small" onClick={() => { stop(); setNext(0); setTapping(true); }}>박자 다시 맞추기</button>}<Link className="btn btn-small" to={`/videos?lesson=${lesson.id}&clip=${link.id}`}>구간 고치기</Link><Link className="btn btn-small sm:hidden" to={`/practice/${row.id}`}>피아노로 연습</Link></section>
               {saved && <p className="text-sm" role="status">{saved}</p>}

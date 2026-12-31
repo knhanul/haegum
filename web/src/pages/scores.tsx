@@ -28,7 +28,7 @@ export function ScorePage() {
     timer.current = setTimeout(() => { api("PUT", `/lesson-documents/${score.id}/position`, { page: n }).catch(() => {}); }, 400);
   };
   return (
-    <main className={expanded ? "fixed inset-0 z-40 flex flex-col bg-white" : "mx-auto flex h-[calc(100dvh-53px)] max-w-[1080px] flex-col"}>
+    <main className={expanded ? "fixed inset-0 z-40 flex flex-col bg-panel" : "mx-auto flex h-[calc(100dvh-53px)] max-w-[1080px] flex-col"}>
       {!expanded && (
         <div className="flex flex-none items-center gap-3 px-3 py-2">
           <Link to="/scores" className="grid size-10 place-items-center rounded-xl text-xl hover:bg-tint" aria-label="악보실로">←</Link>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { context, leaveStage, now, takeStage, wake } from "../audio/engine";
-import { click, janggu, loadPiano, piano } from "../audio/sounds";
+import { click, janggu, loadPiano, piano, tone } from "../audio/sounds";
 import type { Hit } from "../music/jangdan";
 import type { Phase } from "./phase";
 import { Transport, type State } from "./transport";
@@ -16,7 +16,7 @@ export function useTransport(on: On = {}) {
   cb.current = on;
   const t = useMemo(() => new Transport({
     now,
-    play: (e, when, dur, p) => (e.k === "piano" ? piano(e.midi!, when, dur, e.vol) : e.k === "click" ? click(when, e.acc, e.vol) : janggu(e.hit as Hit, when, e.vol)) ?? (p && null),
+    play: (e, when, dur, p) => (e.k === "piano" ? (e.tone && e.tone !== "piano" ? tone(e.tone, e.midi!, when, dur, e.vol) : piano(e.midi!, when, dur, e.vol)) : e.k === "click" ? click(when, e.acc, e.vol) : janggu(e.hit as Hit, when, e.vol)) ?? (p && null),
   }, {
     phase: (p, at) => { setPhase(p); cb.current.phase?.(p, at); },
     end: () => { setPhase(null); cb.current.end?.(); },
