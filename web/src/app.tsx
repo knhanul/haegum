@@ -2,16 +2,30 @@ import { createContext, lazy, Suspense, use, useEffect, useState } from "react";
 import { BrowserRouter, NavLink, Outlet, Route, Routes } from "react-router";
 import { api, get, loadMe, sessionLost } from "./lib/api";
 import type { Me, Settings } from "./lib/types";
-import { Failed, Loading, Page } from "./components/ui";
+import { Failed, Icon, Loading, Page } from "./components/ui";
 import { Home } from "./pages/home";
 import { Lessons } from "./pages/lessons";
-import { My } from "./pages/my";
-import { SettingsPage } from "./pages/settings";
+import { Journal } from "./pages/journal";
+import { Library } from "./pages/library";
+import { RoutineBand } from "./components/routine-band";
+import { loadPrefs } from "./lib/prefs";
+import { flushLogs } from "./practice/log";
 
-// PDF.js 는 크기가 커서 학습 화면과 악보실을 열 때만 받는다
+// PDF.js, 악보 그리기, 피아노 음원은 크기가 커서 쓰는 화면을 열 때만 받는다
 const Learn = lazy(() => import("./pages/learn"));
-const Scores = lazy(() => import("./pages/scores").then((m) => ({ default: m.ScoreList })));
 const ScoreView = lazy(() => import("./pages/scores").then((m) => ({ default: m.ScorePage })));
+const Practice = lazy(() => import("./pages/practice"));
+const PracticeJeonggan = lazy(() => import("./pages/practice").then((m) => ({ default: () => <m.default jeonggan /> })));
+const Jeonggan = lazy(() => import("./pages/jeonggan-edit"));
+const Edit = lazy(() => import("./pages/edit"));
+const Convert = lazy(() => import("./pages/convert"));
+const PieceView = lazy(() => import("./pages/piece").then((m) => ({ default: m.PiecePage })));
+const Upload = lazy(() => import("./pages/upload").then((m) => ({ default: m.UploadPage })));
+const Follow = lazy(() => import("./pages/follow"));
+const Videos = lazy(() => import("./pages/videos").then((m) => ({ default: m.VideosPage })));
+const Basics = lazy(() => import("./pages/basics"));
+const RecordingView = lazy(() => import("./pages/recording"));
+const SettingsView = lazy(() => import("./pages/settings").then((m) => ({ default: m.SettingsPage })));
 
 interface Session { me: Me; settings: Settings; saveSettings: (s: Partial<Settings>) => void; logout: () => void }
 const Ctx = createContext<Session | null>(null);
@@ -25,7 +39,11 @@ export function App() {
 
   const start = () => {
     setError("");
-    Promise.all([loadMe(), get<Settings>("/settings")]).then(([me, settings]) => setBoot({ me, settings }), (e: Error) => setError(e.message));
+    Promise.all([loadMe(), get<Settings>("/settings")]).then(async ([me, settings]) => {
+      await loadPrefs().catch(() => {}); // 개인 설정을 못 읽어도 기본값으로 쓸 수 있다
+      setBoot({ me, settings });
+      void flushLogs();
+    }).catch((e: Error) => setError(e.message));
   };
   useEffect(start, []);
   useEffect(() => {
@@ -69,37 +87,49 @@ export function App() {
         <Suspense fallback={<main className="p-6"><Loading /></main>}>
         <Routes>
           <Route path="/learn/:id" element={<Learn />} />
+          <Route path="/practice/:id" element={<Practice />} />
+          <Route path="/jeonggan/:id" element={<Jeonggan />} />
+          <Route path="/jeonggan/:id/practice" element={<PracticeJeonggan />} />
+          <Route path="/follow/:lessonId/:linkId" element={<Follow />} />
+          <Route path="/edit/:id" element={<Edit />} />
+          <Route path="/convert/:id" element={<Convert />} />
           <Route element={<Shell />}>
             <Route index element={<Home />} />
             <Route path="/lessons" element={<Lessons />} />
-            <Route path="/scores" element={<Scores />} />
+            <Route path="/videos" element={<Videos />} />
+            <Route path="/scores" element={<Library />} />
+            <Route path="/basics" element={<Basics />} />
+            <Route path="/scores/new" element={<Upload />} />
+            <Route path="/pieces/:id" element={<PieceView />} />
+            <Route path="/recordings/:id" element={<RecordingView />} />
+            <Route path="/journal" element={<Journal />} />
             <Route path="/scores/:id" element={<ScoreView />} />
-            <Route path="/my" element={<My />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/my" element={<Journal first="progress" />} />
+            <Route path="/settings" element={<SettingsView />} />
             <Route path="*" element={<Page title="찾을 수 없는 화면입니다"><NavLink className="btn" to="/">홈으로</NavLink></Page>} />
           </Route>
         </Routes>
         </Suspense>
+        <RoutineBand />
       </BrowserRouter>
     </Ctx>
   );
 }
 
-const menu = [["/", "홈"], ["/lessons", "강의"], ["/scores", "악보실"], ["/my", "내 학습"], ["/settings", "설정"]];
+const menu = [["/", "홈"], ["/basics", "기초연습"], ["/scores", "악보실"], ["/lessons", "강의실"], ["/journal", "연습일지"]];
 
 function Shell() {
-  const { logout } = useSession();
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-line bg-white">
+      <header className="sticky top-[var(--band,0px)] z-20 border-b border-line bg-white">
         <div className="mx-auto flex h-[52px] max-w-[1080px] items-center gap-1 px-2 sm:gap-3 sm:px-6">
-          <NavLink to="/" aria-label="누니 뮤직 홈" className="flex-none p-1.5"><img src="/favicon.svg" alt="" width="28" height="28" /></NavLink>
+          <NavLink to="/" aria-label="누니 뮤직 홈" className="hidden flex-none p-1.5 sm:block"><img src="/favicon.svg" alt="" width="28" height="28" /></NavLink>
           <nav className="flex min-w-0 flex-1 overflow-x-auto">
             {menu.map(([to, label]) => (
-              <NavLink key={to} to={to} end={to === "/"} className="flex h-[52px] flex-none items-center px-2 font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current=page]:text-blue-dark sm:px-3">{label}</NavLink>
+              <NavLink key={to} to={to} end={to === "/"} className="flex h-[52px] flex-none items-center px-2 text-[15px] font-semibold whitespace-nowrap sm:text-base text-muted hover:text-ink aria-[current=page]:text-blue-dark sm:px-3">{label}</NavLink>
             ))}
           </nav>
-          <button className="hidden flex-none px-2 text-sm font-semibold text-muted hover:text-ink sm:block" onClick={logout}>로그아웃</button>
+          <NavLink to="/settings" aria-label="설정" title="설정" className="iconbtn flex-none text-muted aria-[current=page]:text-blue-dark"><Icon name="gear" /></NavLink>
         </div>
       </header>
       <Outlet />

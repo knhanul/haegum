@@ -45,3 +45,34 @@ export interface StorageStatus {
   storage: { state: string; last_ok_at: number | null; last_attempt_at: number | null; reads_in_use: number; reads_max: number; scan_running: boolean };
   message: string; last_scan: ScanRun | null; last_successful_scan: ScanRun | null; media: Record<string, number>;
 }
+
+export interface PieceState { last?: { score_id?: string; doc_id?: string; from?: number; to?: number; label?: string; bpm?: number; mode?: string; at: number }; plan?: unknown; tuning?: { inner: number; outer: number; a4?: number }; [k: string]: unknown }
+export interface Piece {
+  id: string; shared: boolean; title: string; composer: string; form: string; genre: string; level: string; jangdan: string; tags: string[]; trashed_at?: number;
+  favorite: boolean; practicing: boolean; rating: number; goal: string; state: PieceState; practiced_at: number | null;
+  notations: string; section_jang: string; score_count: number; lesson_count: number; playable: number; unreviewed: number; converting: number; jeonggan_count: number;
+}
+export interface Section { id: string; title: string; jangdan: string }
+export interface FileView { rotate?: number; corners?: [number, number][]; contrast?: number; tilt?: number }
+export interface ScoreFile { file_id: string; name: string; mime: string; size_bytes: number; state: string; view: FileView }
+export interface Job { id: string; score_id: string; state: "queued" | "running" | "review" | "done" | "failed" | "cancelled"; options: unknown; attempt: number; message: string; log: string; version_id: string | null; pages: number; pages_done: number; created_at: number; started_at: number | null; finished_at: number | null }
+export interface Score {
+  id: string; piece_id: string; piece_title: string; section_id: string | null; shared: boolean; title: string; edition: string; format: "pdf" | "image" | "musicxml" | "midi"; notation: "staff" | "jeonggan";
+  document_id: string | null; page_count: number | null; start_page: number | null; end_page: number | null; version_id: string | null; version_no: number | null; reviewed: boolean | null; trashed_at?: number; files: ScoreFile[]; job: Job | null;
+}
+export interface Link {
+  id: string; own: boolean; lesson_id: string; lesson_title: string; lesson_no: number | null; lesson_type: LessonType; course_title: string; video_id: string | null;
+  piece_id: string; piece_title: string; section_id: string | null; score_id: string | null; start_ms: number | null; end_ms: number | null; anchor: { from?: number; to?: number; page?: number; play?: boolean; once?: boolean; sync?: [number, number][] }; label: string; // play 면 연주 영상 구간이다
+}
+export interface PieceDetail extends Piece { sections: Section[]; scores: Score[]; links: Link[] }
+export interface LessonScore { name: string; title: string; measures: number; lesson_ids: string[]; piece_id: string; piece_title: string; score_id: string; state: "new" | "replace" | "same" | "unmatched" | "error" | "skip"; error?: string; version_id?: string; previous_version_id?: string }
+export interface Version { id: string; score_id: string; no: number; parent_id: string | null; origin: "omr" | "import" | "edit" | "restore" | "midi"; label: string; reviewed: boolean; current: boolean; created_at: number }
+export type MarkKind = "finger" | "string" | "bow" | "slur" | "position" | "ornament" | "yul" | "jangdan" | "memo" | "weak" | "section";
+export interface Anchor { m?: number; b?: number; note?: string; p?: number; to?: number; page?: number; x?: number; y?: number; file?: string }
+export interface Annotation { id: string; version_id: string | null; kind: MarkKind; anchor: Anchor; data: { v?: string; [k: string]: unknown }; state: "ok" | "review"; updated_at: number }
+export interface Doc<T = Record<string, unknown>> { id: string; kind: string; name: string; piece_id: string | null; score_id: string | null; data: T; version: number; trashed_at?: number; updated_at: number }
+export interface PracticeSession { id: string; activity: string; piece_id: string | null; piece_title: string | null; score_id: string | null; mode: string; range: { from?: number; to?: number; label?: string }; bpm: number | null; rounds: number; finished: boolean; accurate: boolean | null; active_ms: number; note: string; started_at: number }
+export interface PracticeStats { days: { day: string; ms: number; by: Record<string, number> }[]; pieces: { piece_id: string; title: string; ms: number; best_bpm: number | null; rounds: number; last_at: number; rating: number; goal: string }[] }
+export interface PitchRow { id: string; piece_id: string | null; score_id: string | null; created_at: number; data: PitchData }
+export interface PitchData { cents: number | null; timing: number | null; judged: number; held: number; range?: string; bpm?: number; notes: { midi: number; cents?: number; verdict: string; finger?: string; string?: string; onset?: number; m?: number }[] }
+export interface Recording { id: string; file_id: string; mime: string; size_bytes: number; piece_id: string | null; piece_title: string | null; score_id: string | null; title: string; range: { from?: number; to?: number; label?: string; kind?: string; marks?: [number, number, number?][] }; bpm: number | null; duration_ms: number; offset_ms: number; note: string; trashed_at?: number; created_at: number }

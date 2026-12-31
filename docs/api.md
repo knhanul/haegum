@@ -112,3 +112,59 @@
 | POST | `/admin/document-mappings/import` | `{ "course_id", "document_id", "format": "csv\|json", "content", "apply": false }` → `{ "applied", "rows" }`. 오류 줄이 하나라도 있으면 반영하지 않음 |
 
 CSV 첫 줄은 `lesson_no,song_title,start_page,end_page,score_page` 입니다.
+
+## 곡과 악보
+
+곡과 악보에는 공용(교재, `shared: true`)과 개인 자료가 있습니다. 개인 자료는 올린 사람에게만 보이고, 다른 사람의 자료는 있는지도 알려 주지 않고 404 로 답합니다. 공용 곡에 붙인 표시, 상태, 연습 기록은 사람마다 따로 저장합니다.
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET, POST | `/pieces` | 곡 목록, 새 곡 `{ title, composer?, genre?, level?, tags? }` |
+| GET, PATCH, DELETE | `/pieces/{id}` | 곡과 악보, 연결된 강의, 정간보. PATCH 의 `state` 는 내 연습 설정과 즐겨찾기 |
+| POST | `/scores` | `{ piece_id, title, format: "pdf\|image\|musicxml\|midi", notation: "staff\|jeonggan", edition, files: [{ file_id, view }] }` |
+| GET, PATCH, DELETE | `/scores/{id}` | 악보 하나 |
+| POST | `/scores/{id}/split` | PDF 의 쪽 범위를 다른 곡으로 나눔. 원본 파일은 함께 씀 |
+| GET, POST | `/scores/{id}/versions` | 연주용 판 목록, 새 판 `{ xml, parent_id, origin, label, reviewed }`. 그사이 새 판이 생겼으면 409 `version_conflict` |
+| PATCH | `/versions/{id}` | 검토 여부, 이름, 이 판으로 되돌리기 |
+| GET | `/versions/{id}/xml` | MusicXML |
+| GET, PUT | `/scores/{id}/annotations` | 운지, 줄, 활, 시김새, 메모, 구간 같은 내 표시 |
+| GET, POST, PUT, DELETE | `/lessons/{id}/links`, `/links`, `/links/{id}` | 강의 시각과 악보 마디의 연결 |
+| GET | `/clips` | 내가 정한 연주 구간. 연결의 `anchor.play` 가 참이고 시작과 끝이 있는 것 |
+| POST | `/lesson-scores/import` | `{ course_id, files: [{ name, data(base64) }], choices: [{ name, lesson_ids, skip }], apply }`. `apply` 가 거짓이면 결과만 보여 주고 저장하지 않음 |
+| POST | `/{pieces\|scores\|recordings\|docs}/{id}/restore` | 휴지통에서 되살림 |
+| DELETE | `/trash/{kind}/{id}` | 완전히 지움 |
+
+## 개인 파일
+
+- `POST /files?kind=score|recording|omr&name=…` 본문은 파일 그대로. 형식은 내용으로 확인합니다. 201 `{ id, … }`, 용량이 차면 507, 저장 위치가 끊기면 503.
+- `GET /files/{id}/content` 본인만. Range 를 지원합니다.
+- `POST /files/{id}/relink` 없어진 원본을 같은 내용의 파일로 다시 잇습니다.
+
+## 개인 문서
+
+`/docs?kind=prefs|tuning|fingering|jangdan|routine|preset|scale|jeonggan`. `PUT /docs/{id}` 는 `{ kind, name?, data, base_version }` 이고, 판이 다르면 409 `version_conflict` 와 지금 내용(`current`)을 돌려줍니다. 앞의 내용은 `/docs/{id}/history` 에 남습니다.
+
+## 연습과 녹음
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| PUT | `/practice/sessions/{id}` | 연습 한 번. 같은 id 로 다시 보내면 합치지 않고 바꿉니다 |
+| GET | `/practice/sessions`, `/practice/stats` | 기록과 기간별 합계(한국 시각 기준) |
+| POST, GET | `/practice/pitch` | 음별 차이 요약. 소리는 보내지 않습니다 |
+| GET, POST, PATCH, DELETE | `/recordings`, `/recordings/{id}` | 녹음 정보. 파일은 `/files` 로 먼저 올립니다 |
+
+## 자동 인식
+
+| 메서드 | 경로 | 내용 |
+|---|---|---|
+| GET | `/conversions/status` | `{ enabled, online, queued, running }` |
+| GET | `/conversions/find?score_id&key` | 같은 쪽과 보정으로 맡긴 일 |
+| POST | `/conversions` | `{ score_id, key, options, pages: [{ file_id, label }] }`. `key` 가 같은 일은 새로 만들지 않습니다 |
+| GET | `/conversions/{id}` | `state`: `queued`, `running`, `review`(끝남, 검토 전), `done`, `failed`, `cancelled` |
+| POST | `/conversions/{id}/cancel`, `/conversions/{id}/retry` | 취소, 다시 |
+
+작업기는 `/worker/claim`, `/worker/jobs/{id}/…` 를 `Authorization: Bearer <OMR_WORKER_TOKEN>` 으로 부릅니다. 로그인 쿠키로는 부를 수 없고, 작업기 토큰으로는 다른 API 를 부를 수 없습니다. 기한은 90초이며 소식이 끊기면 다시 줄을 섭니다. 세 번 멈추면 실패로 끝냅니다.
+
+### 연주 구간의 `anchor`
+
+`{ play: true, from, to, once, sync }`. `from`, `to` 는 0부터 센 처음과 끝 마디(없으면 전체), `once` 는 반복 기호를 따르지 않음, `sync` 는 `[마디 차례, 영상 시각 ms]` 의 목록입니다. `sync` 가 없으면 구간 길이를 악보의 박 비율로 나눠 위치를 어림합니다.

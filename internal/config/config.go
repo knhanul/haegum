@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,6 +28,11 @@ type Config struct {
 	MediaExclude []string
 	MaxReads     int
 	FFprobePath  string
+
+	FilesDir    string // 개인 악보와 녹음. 강의 NAS 와 다른 쓰기 가능한 곳
+	FilesSource string // 적으면 이 마운트일 때만 읽고 쓴다
+	FilesQuota  int64
+	WorkerToken string // 악보 인식기가 쓰는 열쇠. 비우면 자동 인식을 끈다
 
 	Issuer        string
 	InternalURL   string
@@ -73,6 +79,16 @@ func FromEnv(get func(string) string) (*Config, error) {
 		return nil, errors.New("NAS_MAX_READS 는 1~16 이어야 합니다")
 	}
 	c.MaxReads = n
+	c.FilesDir = str("FILES_DIR", filepath.Join(c.DataDir, "files"))
+	c.FilesSource = str("FILES_EXPECT_SOURCE", "")
+	gb, err := strconv.Atoi(str("FILES_QUOTA_GB", "10"))
+	if err != nil || gb < 1 || gb > 10_000 {
+		return nil, errors.New("FILES_QUOTA_GB 는 1 이상의 정수여야 합니다")
+	}
+	c.FilesQuota = int64(gb) << 30
+	if c.WorkerToken = str("OMR_WORKER_TOKEN", ""); c.WorkerToken != "" && len(c.WorkerToken) < 32 {
+		return nil, errors.New("OMR_WORKER_TOKEN 은 32자 이상이어야 합니다")
+	}
 
 	origin, local, err := parseOrigin(str("PUBLIC_ORIGIN", ""))
 	if err != nil {

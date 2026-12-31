@@ -10,15 +10,17 @@ const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nuni-music-e2e-"));
 const nas = path.join(tmp, "nas"), data = path.join(tmp, "data"), bin = path.join(tmp, "nuni-music");
-const origin = "http://localhost:3180", idp = "127.0.0.1:3181";
+const port = Number(process.env.E2E_PORT ?? 3180); // 여러 벌을 함께 돌릴 때 바꾼다
+const origin = `http://localhost:${port}`, idp = `127.0.0.1:${port + 1}`;
 const shots = process.env.SHOTS;
 const env = {
-  PATH: process.env.PATH, HOME: process.env.HOME, PORT: "3180", PUBLIC_ORIGIN: origin, DATA_DIR: data, MEDIA_ROOT: nas, MEDIA_EXPECT_SOURCE: "local",
+  PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), PUBLIC_ORIGIN: origin, DATA_DIR: data, MEDIA_ROOT: nas, MEDIA_EXPECT_SOURCE: "local",
   NUNI_ID_ISSUER: `http://${idp}`, NUNI_ID_CLIENT_ID: "nuni-music-web", NUNI_ID_CLIENT_SECRET: "e2e-client-secret", SESSION_SECRET: "e2e-session-secret-e2e-session-secret",
-  NUNI_MUSIC_OWNER_ID: "00000000-0000-7000-8000-000000000001",
+  NUNI_MUSIC_OWNER_ID: "00000000-0000-7000-8000-000000000001", OMR_WORKER_TOKEN: "e2e-worker-token-e2e-worker-token",
 };
 const procs = [];
 const start = (cmd, args) => { const p = spawn(cmd, args, { cwd: root, env, stdio: ["ignore", fs.openSync(path.join(tmp, path.basename(cmd) + ".log"), "a"), "inherit"] }); procs.push(p); return p; };
+const spawnTool = (cmd, args, more) => { const p = spawn(cmd, args, { cwd: tmp, detached: true, env: { PATH: process.env.PATH, OMR_WORKER_TOKEN: env.OMR_WORKER_TOKEN, ...more }, stdio: ["ignore", fs.openSync(path.join(tmp, path.basename(cmd) + ".log"), "a"), "inherit"] }); procs.push(p); return p; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, what, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await Promise.resolve().then(fn).catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`기다리다 끝남: ${what}`); await sleep(100); } };
 
@@ -36,8 +38,9 @@ function video(to, seconds, title, size = "320x180", fps = 5) {
 
 let passed = 0;
 async function step(name, fn) {
+  if (process.env.STEP && passed >= 4 && !/등록/.test(name) && !new RegExp(process.env.STEP).test(name)) return; // 고치는 동안 일부만 돌린다
   const t = Date.now();
-  await fn();
+  try { await fn(); } catch (e) { if (!process.env.STEP) throw e; console.log(`실패 ${name}\n${e.stack.split("\n").slice(0, 8).join("\n")}`); return; }
   passed++;
   console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)}초)`);
 }
@@ -53,7 +56,8 @@ async function step(name, fn) {
   video(path.join(nas, "중급", "[A Whole New World]4강 2파트 악보 리딩 및 총정리.mp4"), 30, "4");
   video(path.join(nas, "고급", "고급1강.mp4"), 25, "5");
   video(path.join(nas, "노니다", "모임.mp4"), 5, "6");
-  const browser = await chromium.launch();
+  // 스크롤바가 자리를 차지하는 실제 PC 와 같게 본다. 숨기면 폭이 오가는 문제를 놓친다
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   {
     const p = await browser.newPage();
     await p.setContent(Array.from({ length: 40 }, (_, i) => `<section style="break-after:page;font:80px sans-serif">교재 ${i + 1}쪽<div style="margin-top:40px;height:700px;background:repeating-linear-gradient(#fff 0 18px,#222 18px 20px)"></div></section>`).join(""));
@@ -66,10 +70,10 @@ async function step(name, fn) {
 
   const errors = [];
   const open = async (opts) => {
-    const c = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", ...opts });
+    const c = await browser.newContext({ locale: "ko-KR", timezoneId: "Asia/Seoul", deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), ...opts });
     const p = await c.newPage();
     p.setDefaultTimeout(8000);
-    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("pageerror", (e) => { errors.push(e.message); if (process.env.ONLY) console.log("page:", e.stack.slice(0, 400)); });
     p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     return p;
   };
@@ -126,6 +130,11 @@ async function step(name, fn) {
     await until(async () => (await call(pc, "/api/v1/scores")).body.length === 2, "매핑 반영");
     await shot(pc, "04-settings");
   });
+
+  const kit = { step, open, login, call, shot, until, sleep, origin, root, tmp, data, assert, errors, browser, env, start, spawnTool, get lessons() { return lessons; } };
+  if (process.env.ONLY === "scores") { await require("./scores.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
+  if (process.env.ONLY === "follow") { await require("./follow.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
+  if (process.env.ONLY === "practice") { await require("./practice.cjs")(kit); assert.deepEqual(errors, [], "브라우저 오류"); await browser.close(); return; }
 
   await step("재생, 46분 끝 이동, 이동한 구간은 기록하지 않음", async () => {
     await pc.goto(`${origin}/learn/${lesson(1).id}`);
@@ -237,13 +246,14 @@ async function step(name, fn) {
   await step("휴대전화 세로·가로·작은 화면에서 넘침이 없음", async () => {
     for (const [w, h] of [[390, 844], [360, 640], [844, 390], [820, 1180]]) {
       await phone.setViewportSize({ width: w, height: h });
-      for (const url of [`/learn/${lesson(1).id}`, "/", "/lessons", "/scores", "/my", "/settings"]) {
+      for (const url of [`/learn/${lesson(1).id}`, "/", "/lessons", "/scores", "/my", "/journal", "/settings", "/settings?tab=library"]) {
         await phone.goto(origin + url);
         await phone.locator("main").waitFor();
         await sleep(url.startsWith("/learn") ? 1200 : 300);
-        const over = await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        const over = await phone.evaluate((w) => Math.max(document.documentElement.scrollWidth, innerWidth) - w, w);
+        if (over > 0) console.log(await phone.evaluate((w) => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > w + 1).slice(-6).map((e) => e.outerHTML.slice(0, 160)), w));
         assert(over <= 0, `${w}x${h} ${url} 가로 넘침 ${over}`);
-        await shot(phone, `10-${w}x${h}${url.replace(/\/learn.*/, "-learn").replace("/", "-")}`);
+        await shot(phone, `10-${w}x${h}${url.replace(/\/learn.*/, "-learn").replace("/", "-").replace(/\W+/g, "-")}`);
       }
     }
     await phone.setViewportSize({ width: 390, height: 844 });
@@ -291,7 +301,7 @@ async function step(name, fn) {
   // CADDY=실행 파일 경로 를 주면 배포 예시 블록을 그대로 써서 앱 직접 응답과 비교한다
   if (process.env.CADDY) await step("Caddy 를 거친 응답이 앱 직접 응답과 같음", async () => {
     const log = path.join(tmp, "caddy.log");
-    const block = fs.readFileSync(path.join(root, "deploy/caddy/haegum.caddy"), "utf8").replace("haegum.nuni.co.kr {", "http://localhost:3190 {").replace("haegum:3180", "127.0.0.1:3180").replace("log {", `log {\n\t\toutput file ${log}`);
+    const block = fs.readFileSync(path.join(root, "deploy/caddy/haegum.caddy"), "utf8").replace("haegum.nuni.co.kr {", "http://localhost:3190 {").replace("haegum:3180", `127.0.0.1:${port}`).replace("log {", `log {\n\t\toutput file ${log}`);
     fs.writeFileSync(path.join(tmp, "Caddyfile"), `{\n\tadmin off\n}\n${block}`);
     const proxy = start(process.env.CADDY, ["run", "--config", path.join(tmp, "Caddyfile"), "--adapter", "caddyfile"]);
     const via = "http://localhost:3190";
@@ -324,6 +334,10 @@ async function step(name, fn) {
     proxy.kill();
   });
 
+  if (process.env.ONLY !== "core") await require("./practice.cjs")(kit);
+  if (process.env.ONLY !== "core") await require("./scores.cjs")(kit);
+  if (process.env.ONLY !== "core") await require("./follow.cjs")(kit);
+
   await step("서버를 다시 시작해도 로그인과 기록이 남고, 누니 ID 가 멈춰도 계속 봄", async () => {
     id.kill();
     server.kill();
@@ -341,6 +355,7 @@ async function step(name, fn) {
     await sleep(300);
     const other = await pc.context().newPage();
     await other.goto(`${origin}/learn/${lesson(2).id}`);
+    await pc.goto(`${origin}/settings?tab=account`);
     await pc.getByRole("button", { name: "로그아웃" }).click();
     await pc.waitForURL(/\/login/);
     assert.equal((await call(other, "/api/v1/courses")).status, 401);

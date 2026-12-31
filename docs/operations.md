@@ -6,10 +6,12 @@
 
 ```
 브라우저 → Caddy(기존 컨테이너) → haegum 컨테이너:3180 → /srv/haegum/nas/lectures(SMB, 읽기 전용)
-                                         └ /srv/haegum/data/music.db(서버 디스크)
+                                         ├ /srv/haegum/data/music.db(서버 디스크)
+                                         └ /srv/haegum/data/files(개인 악보와 녹음)
+haegum-omr 컨테이너(악보 인식) ─ 밖으로 나갈 수 없는 전용 네트워크 ─ haegum:3180
 ```
 
-`haegum` 컨테이너 하나와 Caddy 블록 하나만 늘어납니다. 기존 컨테이너, WireGuard, 다른 NAS 마운트는 바꾸거나 다시 시작하지 않습니다. Caddy 가 호스트에서 실행되는 서버라면 `deploy/systemd/nuni-music.service` 를 씁니다.
+`haegum`, `haegum-omr` 컨테이너와 Caddy 블록 하나만 늘어납니다. 기존 컨테이너, WireGuard, 다른 NAS 마운트는 바꾸거나 다시 시작하지 않습니다. Caddy 가 호스트에서 실행되는 서버라면 `deploy/systemd/nuni-music.service` 를 씁니다.
 
 ## 처음 배포
 
@@ -50,12 +52,38 @@
 
 `/srv/haegum/app` 에서 원하는 커밋을 받은 뒤 `deploy.sh <커밋>` 을 실행합니다. 바꾸기 전에 `backups/before-deploy` 에 DB 를 백업합니다.
 
+`deploy.sh` 가 함께 하는 일은 다음과 같습니다.
+
+- `.env` 에 `OMR_WORKER_TOKEN` 이 없으면 무작위로 만들어 적습니다. 화면에는 찍지 않습니다.
+- 인식 작업기 이미지는 `deploy/omr`, `cmd/omr-worker`, `internal/omr` 이 바뀔 때만 새로 만듭니다. 이미지를 만들 때 시험 악보 한 쪽을 실제로 읽어 보고, 실패하면 앱만 배포합니다.
+- 앱이 정상이 된 뒤 작업기를 켜고, 개인 파일을 DB 와 대조합니다.
+- `OMR=off deploy.sh <커밋>` 은 작업기를 건드리지 않습니다.
+
+## 악보 인식 작업기
+
+- 앱에 5초마다 할 일을 묻고, 있을 때만 Audiveris 를 한 번에 하나 실행합니다. 쉬는 동안의 메모리는 수십 MB 입니다.
+- 300dpi A4 한 쪽에 메모리 약 500MB, CPU 1개로 10~20초가 걸립니다. 제한은 1,200MB, CPU 1개이고, CPU 가 바쁘면 다른 컨테이너가 먼저 씁니다. 서버 메모리가 모자라면 이 컨테이너가 먼저 멈춥니다(`oom_score_adj`).
+- 한 쪽에 5분이 넘으면 그 쪽을 포기합니다. 컨테이너가 다시 시작되면 하던 일은 90초 뒤 다시 줄을 섭니다.
+- 영상 재생이 느려지면 먼저 멈춥니다: `docker stop haegum-omr`. 맡긴 일은 남아 있고, `docker start haegum-omr` 로 이어집니다.
+- NAS, DB, 바깥 인터넷에 닿지 않습니다. 쪽 그림을 받아 MusicXML 을 돌려주기만 합니다.
+
+## 개인 악보와 녹음 파일
+
+- 처음에는 서버 디스크의 `/srv/haegum/data/files` 에 둡니다. 한 사람에 4GB(`FILES_QUOTA_GB`)이고, 서버에 2GB 가 남지 않으면 새 파일을 받지 않습니다. 백업에도 한 벌이 더 생깁니다.
+- 강의 NAS 폴더는 계속 읽기 전용입니다. 개인 파일을 NAS 에 두려면 **다른 쓰기 가능한 폴더**를 마운트하고 옮깁니다.
+  ```bash
+  docker compose exec -T haegum /nuni-music files-move -dir /새폴더   # 복사하고 하나씩 내용을 확인
+  ```
+  그다음 `.env` 의 `FILES_DIR` 과 `FILES_EXPECT_SOURCE`(`findmnt` 의 SOURCE)를 채우고 다시 배포합니다. 마운트가 빠지면 빈 폴더에 쓰지 않고 "저장 위치가 끊겼습니다"로 알립니다.
+- 대조: `docker compose exec -T haegum /nuni-music files-check` 가 없어진 파일, 내용이 바뀐 파일, 기록에 없는 파일을 셉니다.
+
 ## 되돌리기
 
 | 상황 | 방법 |
 |---|---|
 | 새 버전만 문제 | `deploy/rollback.sh` |
-| 새 버전이 DB 구조까지 바꿈 | `deploy/rollback.sh /backups/before-deploy/music-<시각>.db` |
+| 새 버전이 DB 구조까지 바꿈(1.x 로 되돌릴 때 포함) | `deploy/rollback.sh /backups/before-deploy/music-<시각>.db`. 그 뒤에 쓴 기록은 `data/music.db.before-restore-<시각>` 에 남습니다 |
+| 악보 인식만 문제 | `docker stop haegum-omr` |
 | Caddy 문제 | 복사해 둔 Caddyfile 로 되돌리고 `validate`, `reload` |
 | 전부 걷어내기 | Caddy 블록 삭제와 reload, `docker compose down`, 마운트 해제, fstab 줄 삭제 |
 
@@ -76,12 +104,22 @@ docker compose exec -T haegum /nuni-music setup-library -performance "반달 5�
 - 새 파일만 등록합니다. 바뀌거나 없어진 파일, 중복과 이동 후보는 건너뛰고 이유를 알려 줍니다. 이 항목은 화면에서 정합니다.
 - 이미 등록한 강의와 이미 그 교재가 연결된 강의는 고치지 않으므로 다시 실행해도 됩니다.
 
+## 화면 없이 강의별 악보 넣기
+
+"동영상 관리 › 강의별 악보 넣기"와 같은 일을 서버에서 합니다. 악보는 소유자 계정에 들어가고 다른 관리자에게는 보이지 않습니다. 이미 넣은 파일은 건너뛰므로 다시 실행해도 됩니다.
+
+```sh
+docker exec -i haegum /nuni-music import-scores -course 중급 -file - < 악보.zip          # 미리보기
+docker exec -i haegum /nuni-music import-scores -course 중급 -file - -apply < 악보.zip   # 실제 반영
+```
+
 ## 백업과 복원
 
 - 매일 04:20 에 `/srv/haegum/backups/daily` 에 온라인 백업을 만들고 무결성을 확인합니다. 일 7개, 주 4개, 월 3개를 남깁니다.
 - `BACKUP_COPY_DIR` 은 `systemctl edit haegum-backup.service` 로 더합니다. 저장소의 파일은 고치지 않습니다.
 - `BACKUP_COPY_DIR` 을 정하기 전에는 같은 서버 안에만 백업이 있습니다. 서버 디스크가 고장 나면 기록을 잃으므로 **외부 백업 미완료** 상태입니다. 강의 영상 마운트에는 쓰지 않습니다.
-- 매월 1일에 최신 백업을 임시 폴더에 복원하고 강의, 연결, 메모, 진도 개수를 출력합니다. `journalctl -u haegum-drill` 에서 봅니다.
+- 개인 악보와 녹음은 `backups/daily/files` 에 한 번씩만 복사하고, 날짜마다 파일 목록(`music-<시각>.files.json`)을 남깁니다. 보존 기간이 지난 목록에만 있던 파일은 정리합니다.
+- 매월 1일에 최신 백업을 임시 폴더에 복원하고 강의, 연결, 메모, 진도, 곡, 연습 기록 개수를 출력한 뒤 개인 파일을 하나씩 대조합니다. `journalctl -u haegum-drill` 에서 봅니다.
 
 운영 DB 를 백업으로 되돌릴 때:
 
@@ -92,7 +130,7 @@ docker compose run --rm --no-deps haegum restore -file /backups/daily/music-<시
 docker compose up -d
 ```
 
-지금 DB 는 옆에 이름을 바꿔 남겨 둡니다. 복원하면 로그인은 모두 풀립니다.
+지금 DB 는 옆에 이름을 바꿔 남겨 둡니다. 개인 파일은 없는 것만 되돌리고, 백업 뒤에 생긴 파일은 지우지 않습니다. 복원하면 로그인은 모두 풀립니다.
 
 ## 문제가 생겼을 때
 
@@ -102,6 +140,8 @@ docker compose up -d
 | NAS 가 연결되어 있지 않습니다 | `findmnt /srv/haegum/nas/lectures`, WireGuard 상태 |
 | 연결된 폴더가 설정한 NAS 폴더와 다릅니다 | `findmnt` 의 SOURCE 와 `MEDIA_EXPECT_SOURCE` |
 | 읽기 전용으로 연결되지 않아 | fstab 의 `ro` |
+| 변환기가 지금 쉬고 있습니다 | `docker ps` 의 `haegum-omr`, `docker logs haegum-omr` |
+| 개인 자료 저장 위치가 끊겼습니다 | `FILES_DIR` 의 마운트와 `FILES_EXPECT_SOURCE` |
 | NAS 가 응답하지 않습니다 | NAS 전원과 VPN. 돌아오면 앱을 다시 시작하지 않아도 이어집니다 |
 
 NAS 가 끊겨도 목록, 진도, 메모는 계속 쓸 수 있고 `/healthz` 도 정상입니다. 로그는 `docker logs haegum` 에서 보며 토큰, 쿠키, 쿼리 문자열은 남기지 않습니다.

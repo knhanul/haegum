@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.min.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -7,15 +7,17 @@ import { Failed } from "./ui";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+/** 교재는 문서 id 를, 개인 파일은 file:id 를 쓴다 */
+export const pdfUrl = (id: string) => (id.startsWith("file:") ? `/api/v1/files/${id.slice(5)}/content` : `/api/v1/documents/${id}/content`);
+export const pdfOptions = { rangeChunkSize: 1 << 18, disableStream: true, disableAutoFetch: true, wasmUrl: "/pdfjs/wasm/", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", iccUrl: "/pdfjs/iccs/" }; // 보는 쪽만 받는다
+export { pdfjs };
+
 // 같은 교재를 쓰는 강의로 옮길 때 다시 받지 않도록 마지막 교재 하나만 열어 둔다
 let opened: { id: string; task: ReturnType<typeof pdfjs.getDocument> } | null = null;
 function open(id: string) {
   if (opened?.id !== id) {
     closePdf();
-    opened = { id, task: pdfjs.getDocument({
-      url: `/api/v1/documents/${id}/content`, rangeChunkSize: 1 << 18, disableStream: true, disableAutoFetch: true, // 보는 쪽만 받는다
-      wasmUrl: "/pdfjs/wasm/", cMapUrl: "/pdfjs/cmaps/", standardFontDataUrl: "/pdfjs/standard_fonts/", iccUrl: "/pdfjs/iccs/",
-    }) };
+    opened = { id, task: pdfjs.getDocument({ url: pdfUrl(id), ...pdfOptions }) };
   }
   return opened.task.promise;
 }
@@ -31,9 +33,10 @@ type Fit = "width" | "page" | number;
 interface Props {
   documentId: string; page: number; onPage: (n: number) => void; pageCount: number | null;
   start?: number; score?: number | null; expanded: boolean; onExpand: () => void;
+  overlay?: ReactNode; onPoint?: (x: number, y: number) => void; // 쪽 안의 자리는 0~1 로 준다
 }
 
-export function PdfView({ documentId, page, onPage, pageCount, start, score, expanded, onExpand }: Props) {
+export function PdfView({ documentId, page, onPage, pageCount, start, score, expanded, onExpand, overlay, onPoint }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scale = useRef(1);
@@ -52,13 +55,13 @@ export function PdfView({ documentId, page, onPage, pageCount, start, score, exp
     open(documentId).then((d) => {
       if (!live) return;
       setDoc(d);
-      if (pageCount === null) api("PUT", `/documents/${documentId}/page-count`, { page_count: d.numPages }).catch(() => {});
+      if (pageCount === null && !documentId.startsWith("file:")) api("PUT", `/documents/${documentId}/page-count`, { page_count: d.numPages }).catch(() => {});
     }, async (e: Error & { status?: number }) => {
       closePdf();
       // PDF.js 는 상태 번호만 알려 주므로 이유를 한 번 물어본다
       let msg = "교재를 열지 못했습니다. PDF 파일을 확인해 주세요.";
       if (e.name !== "InvalidPDFException" && e.name !== "PasswordException") {
-        const res = await fetch(`/api/v1/documents/${documentId}/content`, { headers: { range: "bytes=0-0" } }).catch(() => null);
+        const res = await fetch(pdfUrl(documentId), { headers: { range: "bytes=0-0" } }).catch(() => null);
         if (!res) msg = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.";
         else if (!res.ok) msg = (await errorOf(res)).message;
       }
@@ -110,7 +113,7 @@ export function PdfView({ documentId, page, onPage, pageCount, start, score, exp
       }
     })();
     return () => { live = false; task?.cancel(); };
-  }, [doc, page, fit, size, attempt]);
+  }, [doc, page, fit, size.w, fit === "page" ? size.h : 0, attempt]); // 너비에 맞춘 동안은 높이만 바뀌어도 다시 그리지 않는다
 
   useEffect(() => { box.current?.scrollTo(0, 0); }, [page, documentId]);
 
@@ -174,7 +177,7 @@ export function PdfView({ documentId, page, onPage, pageCount, start, score, exp
       </div></div>
       {error && <div className="p-3"><Failed message={error} retry={() => setAttempt((n) => n + 1)} /></div>}
       <div ref={box} className="sheet relative min-h-0 flex-1" tabIndex={0} aria-label={`교재 ${page}쪽`} aria-busy={busy}>
-        <canvas ref={canvas} hidden={!!error} />
+        <div className="relative mx-auto w-fit" onClick={(e) => { const r = canvas.current!.getBoundingClientRect(); onPoint?.((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}><canvas ref={canvas} hidden={!!error} />{!busy && overlay}</div>
         {busy && !error && <p className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-1 text-sm text-muted" role="status">교재를 여는 중입니다</p>}
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { patchProgress, useGet } from "../lib/api";
 import { plain } from "../lib/format";
 import type { Course, Lesson } from "../lib/types";
@@ -46,7 +46,7 @@ export function Lessons() {
 
   const error = courses.error || lessons.error;
   return (
-    <Page title="강의">
+    <Page title="강의실" actions={<Link className="btn btn-small" to="/videos">동영상 관리</Link>}>
       {error ? <Failed message={error} retry={() => { courses.reload(); lessons.reload(); }} /> : !lessons.data || !courses.data ? <Loading /> : (
         <>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="과정">
@@ -65,7 +65,7 @@ export function Lessons() {
           {fav.error && <div className="mt-3"><Failed message={fav.error} /></div>}
           <p className="mt-5 text-sm text-muted" role="status">{shown.length}개</p>
           <ul className="border-t border-line">{shown.map((l) => <LessonRow key={l.id} lesson={l} onFavorite={fav.toggle} showCourse={!course} />)}</ul>
-          {!shown.length && <p className="py-10 text-center text-muted">조건에 맞는 강의가 없습니다.</p>}
+          {!shown.length && <p className="py-10 text-center text-muted">{lessons.data.length ? "조건에 맞는 강의가 없습니다." : <><span className="block">아직 등록한 강의가 없습니다.</span><Link className="btn mt-4" to="/settings?tab=library">강의 자료 등록하기</Link></>}</p>}
         </>
       )}
     </Page>

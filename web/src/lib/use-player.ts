@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorOf, uuid } from "./api";
-import { loopTarget, noLoop, outside, setA, setB, type Loop } from "./loop";
+import { loopTarget, MIN_LOOP, noLoop, outside, setA, setB, type Loop } from "./loop";
 import { ProgressSaver, type SaveState } from "./saver";
 import { WatchTracker } from "./tracker";
 import type { Lesson, Progress } from "./types";
@@ -8,7 +8,7 @@ import type { Lesson, Progress } from "./types";
 const SAVE_EVERY = 5000;
 
 /** 한 강의의 재생, 반복, 기록 저장. 강의가 바뀌면 이 훅을 쓰는 화면을 새로 만든다 */
-export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: number) {
+export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: number, endMs: number | null = null, loopMs: number | null = null) {
   const video = useRef<HTMLVideoElement>(null);
   const src = lesson.video ? `/api/v1/videos/${lesson.video.id}/stream` : undefined;
   const saved = lesson.progress;
@@ -17,7 +17,7 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
   const [time, setTime] = useState((startMs ?? saved.position_ms) / 1000);
   const [length, setLength] = useState((lesson.video?.duration_ms ?? 0) / 1000);
   const [rate, setRateState] = useState(saved.version ? saved.playback_rate : defaultRate);
-  const [loop, setLoopState] = useState<Loop>(noLoop);
+  const [loop, setLoopState] = useState<Loop>(() => { const a = loopMs ?? startMs; return a !== null && endMs !== null && endMs - a >= MIN_LOOP * 1000 ? { a: a / 1000, b: endMs / 1000, on: true } : noLoop; });
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -129,6 +129,9 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
   const clearLoop = useCallback(() => { setNotice(""); setLoop(noLoop); }, [setLoop]);
   const restartLoop = useCallback(() => { setNotice(""); setLoop({ ...loopRef.current, on: true }); tracker.current.reset(); jump(loopRef.current.a!); }, [jump, setLoop]);
 
+  /** 정한 시각으로 옮기고, 끝이 있으면 그 사이를 되풀이한다 */
+  const range = useCallback((a: number, b: number | null) => { setNotice(""); setLoop(b !== null && b - a >= MIN_LOOP ? { a, b, on: true } : noLoop); seek(a); play(); }, [setLoop, seek, play]);
+
   const mark = useCallback((patch: { complete?: boolean; favorite?: boolean }) => { saver.current?.add(patch); void saver.current?.flush(); }, []);
   const settle = useCallback((useOther: boolean) => {
     const c = conflict!;
@@ -208,7 +211,7 @@ export function usePlayer(lesson: Lesson, startMs: number | null, defaultRate: n
   return {
     props, playing, waiting, time, length, rate, loop, notice, error, saveState, progress, conflict, resumed,
     now: () => Math.round((ready.current ? video.current!.currentTime : restore.current) * 1000),
-    seek, toggle, setRate, markA, markB, clearLoop, restartLoop, mark, settle, retry, save: () => void saver.current?.flush(),
+    seek, toggle, setRate, markA, markB, clearLoop, restartLoop, range, mark, settle, retry, save: () => void saver.current?.flush(),
     restart: () => { setResumed(false); seek(0); }, dismissResumed: () => setResumed(false), fullscreen: () => enterFullscreen(video.current!),
   };
 }

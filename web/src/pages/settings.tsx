@@ -1,27 +1,35 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, get, useGet } from "../lib/api";
 import { bytes, clock, plain, when } from "../lib/format";
 import type { AdminFile, Course, Lesson, LessonDocument, ScanItem, ScanRun, StorageStatus, Suggestion } from "../lib/types";
 import { Failed, Loading, Page } from "../components/ui";
 import { lessonLabel } from "../components/lesson-row";
 import { useSession } from "../app";
+import { ConverterSettings, HaegumSettings, KeySettings, SoundSettings, Trash } from "./settings-practice";
 import advanced from "../../../data/advanced-textbook-mapping.json";
 import intermediate from "../../../data/intermediate-textbook-mapping.json";
 
+const tabs = [["sound", "소리와 마이크"], ["haegum", "해금"], ["keys", "단축키와 페달"], ["library", "강의 자료"], ["convert", "악보 변환기"], ["trash", "휴지통"], ["account", "재생과 계정"]] as const;
+
 export function SettingsPage() {
   const { me, settings, saveSettings, logout } = useSession();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [version, setVersion] = useState(0); // 스캔이나 편집 뒤에 아래 목록을 다시 읽는다
   const changed = () => setVersion((v) => v + 1);
+  const tab = params.get("lesson") ? "library" : tabs.some(([k]) => k === params.get("tab")) ? params.get("tab")! : "sound";
   return (
     <Page title="설정">
-      <div className="grid gap-12">
+      <div className="mb-8 flex gap-2 overflow-x-auto pb-1" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className="chip flex-none" onClick={() => setParams({ tab: k }, { replace: true })}>{n}</button>)}</div>
+      {tab === "sound" && <SoundSettings />}{tab === "haegum" && <HaegumSettings />}{tab === "keys" && <KeySettings />}{tab === "trash" && <Trash />}{tab === "convert" && <ConverterSettings />}
+      {tab === "library" && <div className="grid gap-12">
+        <p className="-mb-6 flex flex-wrap items-center gap-2 text-muted">연주 구간을 정하거나 강의별 악보를 넣으려면 <Link className="btn btn-small" to="/videos">동영상 관리</Link></p>
         <Storage onApplied={changed} />
         <Courses key={`c${version}`} />
         <LessonEditor key={`l${version}`} initial={params.get("lesson")} />
         <Mapping key={`m${version}`} onApplied={changed} />
-        <section>
+      </div>}
+      {tab === "account" && <section>
           <h2 className="mb-3 text-xl">재생과 계정</h2>
           <label className="flex max-w-xs items-center gap-3">처음 여는 강의의 속도
             <select className="field w-28" value={settings.default_rate} onChange={(e) => saveSettings({ default_rate: Number(e.target.value) })}>
@@ -30,8 +38,7 @@ export function SettingsPage() {
           </label>
           <p className="mt-5 text-muted">{me.nickname ? `${me.nickname} 님으로 로그인했습니다.` : "누니 ID로 로그인했습니다."} {when(me.expires_at)}에 다시 로그인해야 합니다.</p>
           <button className="btn mt-3" onClick={logout}>로그아웃</button>
-        </section>
-      </div>
+        </section>}
     </Page>
   );
 }

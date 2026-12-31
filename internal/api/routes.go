@@ -90,6 +90,10 @@ func (s *Server) routes(m *http.ServeMux) {
 		return done(w, s.db.SetPageCount(r.Context(), r.PathValue("id"), in.PageCount))
 	})
 	on("GET /scores", func(w http.ResponseWriter, r *http.Request, uid string) error {
+		if r.URL.Query().Get("trashed") == "1" {
+			v, err := s.db.TrashedScores(r.Context(), uid)
+			return ok(w, v, err)
+		}
 		v, err := s.db.Scores(r.Context(), uid)
 		return ok(w, v, err)
 	})
@@ -174,6 +178,9 @@ func (s *Server) routes(m *http.ServeMux) {
 			return err
 		}
 		v, err := s.db.ApplyScan(r.Context(), r.PathValue("id"), in.Decisions)
+		if err == nil {
+			err = s.db.SyncPieces(r.Context())
+		}
 		return ok(w, v, err)
 	})
 	on("POST /admin/courses", func(w http.ResponseWriter, r *http.Request, uid string) error {
@@ -199,6 +206,9 @@ func (s *Server) routes(m *http.ServeMux) {
 		if err := s.db.UpdateCourse(r.Context(), r.PathValue("id"), in); err != nil {
 			return err
 		}
+		if err := s.db.SyncPieces(r.Context()); err != nil {
+			return err
+		}
 		v, err := s.db.Course(r.Context(), uid, r.PathValue("id"))
 		return ok(w, v, err)
 	})
@@ -208,6 +218,9 @@ func (s *Server) routes(m *http.ServeMux) {
 			return err
 		}
 		if err := s.db.UpdateLesson(r.Context(), r.PathValue("id"), in); err != nil {
+			return err
+		}
+		if err := s.db.SyncPieces(r.Context()); err != nil {
 			return err
 		}
 		v, err := s.db.Lesson(r.Context(), uid, r.PathValue("id"))
@@ -221,6 +234,9 @@ func (s *Server) routes(m *http.ServeMux) {
 			return err
 		}
 		if err := s.db.SetLessonDocuments(r.Context(), r.PathValue("id"), in.Documents); err != nil {
+			return err
+		}
+		if err := s.db.SyncPieces(r.Context()); err != nil {
 			return err
 		}
 		v, err := s.db.LessonDocuments(r.Context(), uid, r.PathValue("id"))
@@ -242,12 +258,19 @@ func (s *Server) routes(m *http.ServeMux) {
 			return err
 		}
 		res, applied, err := s.db.ImportMapping(r.Context(), in.CourseID, in.DocumentID, rows, in.Apply)
+		if err == nil && applied {
+			err = s.db.SyncPieces(r.Context())
+		}
 		return ok(w, map[string]any{"applied": applied, "rows": res}, err)
 	})
+
+	s.practiceRoutes(on)
 
 	m.HandleFunc("/api/", h(func(w http.ResponseWriter, r *http.Request, uid string) error { return store.ErrNotFound }))
 	m.HandleFunc("/assets/", s.static)
 	m.HandleFunc("/pdfjs/", s.static)
+	m.HandleFunc("/audio/", s.static)
+	m.HandleFunc("/worklets/", s.static)
 	m.HandleFunc("/", s.app)
 }
 

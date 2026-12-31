@@ -101,11 +101,13 @@ func Retain(names []string) map[string]bool {
 }
 
 type Summary struct {
-	Courses, Lessons, Documents, Progress, Notes int
+	Courses, Lessons, Documents, Progress, Notes         int
+	Pieces, Versions, Annotations, Practices, Recordings int
 }
 
 func (s Summary) String() string {
-	return fmt.Sprintf("과정 %d, 강의 %d, 교재 연결 %d, 진도 %d, 메모 %d", s.Courses, s.Lessons, s.Documents, s.Progress, s.Notes)
+	return fmt.Sprintf("과정 %d, 강의 %d, 교재 연결 %d, 진도 %d, 메모 %d, 곡 %d, 변환본 %d, 악보 표시 %d, 연습 기록 %d, 녹음 %d", s.Courses, s.Lessons, s.Documents, s.Progress, s.Notes,
+		s.Pieces, s.Versions, s.Annotations, s.Practices, s.Recordings)
 }
 
 // Verify 는 백업 파일을 읽기 전용으로 열어 무결성과 외래 키를 확인하고 내용 개수를 센다.
@@ -134,6 +136,15 @@ func Verify(ctx context.Context, path string) (s Summary, err error) {
 	}
 	err = db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM courses), (SELECT count(*) FROM lessons), (SELECT count(*) FROM lesson_documents), (SELECT count(*) FROM progress), (SELECT count(*) FROM notes)`).
 		Scan(&s.Courses, &s.Lessons, &s.Documents, &s.Progress, &s.Notes)
+	if err != nil {
+		return s, err
+	}
+	var v2 int // 2.0 이전 백업에는 곡 표가 없다
+	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'pieces'`).Scan(&v2); err != nil || v2 == 0 {
+		return s, err
+	}
+	err = db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM pieces), (SELECT count(*) FROM score_versions), (SELECT count(*) FROM score_annotations), (SELECT count(*) FROM practice_sessions), (SELECT count(*) FROM recordings)`).
+		Scan(&s.Pieces, &s.Versions, &s.Annotations, &s.Practices, &s.Recordings)
 	return s, err
 }
 
